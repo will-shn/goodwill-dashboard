@@ -6,8 +6,8 @@ Read this file first in a new session, then `README.md`. The README is the full 
 
 A personal markets dashboard that runs on this PC. The backend is FastAPI with uvicorn, in Python. The frontend is plain HTML, CSS and JS with no framework and no build step. It's served at http://127.0.0.1:8000 and opened as its own Edge app window called "Markets".
 
-- **Folder:** `C:\Users\willi\OneDrive - University of Toronto\Personal Projects\finance-dashboard`
-- **Not a git repo.** Commit or push only if the user asks.
+- **Folder:** `C:\Users\willi\dev\finance-dashboard` (moved out of OneDrive on Dec 8 2026; the old OneDrive copy is kept only until the user deletes it). The Start menu and taskbar shortcuts point here.
+- **Git:** a local repository on `main`, with no remote. Commit when the user asks, and push only if they add a remote and ask. `.gitignore` keeps out credentials (`.env`, `wealthsimple_*`), personal portfolio data (holdings, watchlist, alerts, strip, journal), collected data and caches (`options_iv.json`, `fedpath_history.json`, `feed_cache.json`) and logs. Note these personal and collected files now have no cloud backup.
 - **venv:** `launch.ps1` prefers a fast local Python 3.12 venv outside OneDrive at `%LOCALAPPDATA%\MarketsDashboard\venv` (2.2s cold boot), falling back to `.venv`. Install packages into `%LOCALAPPDATA%\MarketsDashboard\venv\Scripts\python.exe -m pip install ...` (and `.venv` if keeping both in sync).
 - **`.env`** holds `FRED_API_KEY`, `GEMINI_API_KEY` (free tier Google AI Studio), and optional `ANTHROPIC_API_KEY`. It's git-ignored. **Never read or print it.**
 - **Portfolio:** `holdings.json` started as a model $1M CAD portfolio (XIC/VFV). The Portfolio page can now sync the user's real Wealthsimple accounts into it (`wealthsimple_sync.py`, ws-api 0.41.1; read-only, never places orders); the previous file is backed up to `holdings.backup.json`. The login session lives in `wealthsimple_session.json` (git-ignored). **Never read or print it.**
@@ -249,7 +249,7 @@ Completed the remaining roadmap and follow-up upgrades across backend and fronte
   - Automated checks: `tests/test_frontend.py` + `tests/run_all.py` (all 5 suites in one command).
 
 **Still pending user action:**
-- Run `make-shortcut.ps1` once to register the Windows Startup tray shortcut; optionally delete the legacy `finance-dashboard\cache\` folder in OneDrive; sign in to Wealthsimple when ready to verify live journal activities sync; consider running `git init` in `finance-dashboard`.
+- Run `make-shortcut.ps1` once to register the Windows Startup tray shortcut; optionally delete the legacy `finance-dashboard\cache\` folder in OneDrive; sign in to Wealthsimple when ready to verify live journal activities sync.
 
 ### Done: Financials & DCF (December 2026)
 See the README section. Verified in the running app: MSFT, ENB.TO (SEC data, CAD risk-free) and SPY (refused as an ETF);
