@@ -235,78 +235,46 @@ def _auto_hide_taskbar_edge() -> int | None:
         return None
 
 
-def _install_max_bounds(hwnd: int) -> None:
-    """Keep maximized frameless windows inside the monitor work area, and leave a 2px strip on the
-    auto-hide taskbar edge so Windows reveals the taskbar on hover instead of treating the app as exclusive fullscreen."""
-    if not hwnd or hwnd in _SUBCLASSES:
-        return
+def _work_area_for_hwnd(hwnd: int) -> tuple[int, int, int, int] | None:
+    """Return (x, y, w, h) for maximized frameless window on hwnd's monitor, leaving a 2px strip on
+    the auto-hide taskbar edge so Windows reveals the taskbar on hover instead of exclusive fullscreen."""
     try:
-        user32 = ctypes.windll.user32
-        set_wl = user32.SetWindowLongPtrW
-        set_wl.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
-        set_wl.restype = ctypes.c_void_p
-        call_orig = user32.CallWindowProcW
-        call_orig.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
-        call_orig.restype = ctypes.c_ssize_t
-        mon_from_win = user32.MonitorFromWindow
+        u32 = ctypes.windll.user32
+        mon_from_win = u32.MonitorFromWindow
         mon_from_win.argtypes = [ctypes.c_void_p, ctypes.c_uint]
         mon_from_win.restype = ctypes.c_void_p
-        get_mon_info = user32.GetMonitorInfoW
+        get_mon_info = u32.GetMonitorInfoW
         get_mon_info.argtypes = [ctypes.c_void_p, ctypes.POINTER(_MONITORINFO)]
         get_mon_info.restype = ctypes.c_int
-
-        orig_ptr = [0]
-
-        def _proc(h, msg, wparam, lparam):
-            if msg == WM_GETMINMAXINFO and lparam:
-                hmon = mon_from_win(h, MONITOR_DEFAULTTONEAREST)
-                mi = _MONITORINFO()
-                mi.cbSize = ctypes.sizeof(_MONITORINFO)
-                if hmon and get_mon_info(hmon, ctypes.byref(mi)):
-                    mmi = ctypes.cast(lparam, ctypes.POINTER(_MINMAXINFO)).contents
-                    rc_m, rc_w = mi.rcMonitor, mi.rcWork
-                    x = rc_w.left - rc_m.left
-                    y = rc_w.top - rc_m.top
-                    w = rc_w.right - rc_w.left
-                    h_ = rc_w.bottom - rc_w.top
-                    if (rc_w.left == rc_m.left and rc_w.top == rc_m.top
-                            and rc_w.right == rc_m.right and rc_w.bottom == rc_m.bottom):
-                        edge = _auto_hide_taskbar_edge()
-                        if edge == ABE_BOTTOM:
-                            h_ -= 2
-                        elif edge == ABE_TOP:
-                            y += 2
-                            h_ -= 2
-                        elif edge == ABE_LEFT:
-                            x += 2
-                            w -= 2
-                        elif edge == ABE_RIGHT:
-                            w -= 2
-                    mmi.ptMaxPosition.x = x
-                    mmi.ptMaxPosition.y = y
-                    mmi.ptMaxSize.x = w
-                    mmi.ptMaxSize.y = h_
-                    return 0
-            elif msg == WM_POWERBROADCAST and wparam in (PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC):
-                _notify_windows_wake()
-            elif msg == WM_NCDESTROY:
-                _SUBCLASSES.pop(int(h), None)
-            return call_orig(orig_ptr[0], h, msg, wparam, lparam)
-
-        cb = _WNDPROC(_proc)
-        orig = set_wl(hwnd, GWLP_WNDPROC, ctypes.cast(cb, ctypes.c_void_p).value)
-        if orig:
-            orig_ptr[0] = orig
-            _SUBCLASSES[hwnd] = (cb, orig)
+        hmon = mon_from_win(hwnd, MONITOR_DEFAULTTONEAREST)
+        mi = _MONITORINFO()
+        mi.cbSize = ctypes.sizeof(_MONITORINFO)
+        if not (hmon and get_mon_info(hmon, ctypes.byref(mi))):
+            return None
+        rc_m, rc_w = mi.rcMonitor, mi.rcWork
+        x, y = rc_w.left, rc_w.top
+        w, h = rc_w.right - rc_w.left, rc_w.bottom - rc_w.top
+        if rc_w.left == rc_m.left and rc_w.top == rc_m.top and rc_w.right == rc_m.right and rc_w.bottom == rc_m.bottom:
+            edge = _auto_hide_taskbar_edge()
+            if edge is None or edge == ABE_BOTTOM:
+                h -= 2
+            elif edge == ABE_TOP:
+                y += 2
+                h -= 2
+            elif edge == ABE_LEFT:
+                x += 2
+                w -= 2
+            elif edge == ABE_RIGHT:
+                w -= 2
+        return (x, y, w, h)
     except Exception:
-        pass
+        return None
 
 
 def _style_window(win) -> None:
     hwnd = _get_hwnd(win)
     if not hwnd:
         return
-    _install_max_bounds(hwnd)
     try:
         dwm = ctypes.windll.dwmapi
         dark = ctypes.c_int(1)
@@ -408,6 +376,8 @@ class JsApi:
         self._is_popout = is_popout
         self._kind = kind
         self._topmost = kind == "tickerbar"
+        self._maximized = False
+        self._restore_rect: tuple[int, int, int, int] | None = None
 
     def attach(self, win) -> None:
         self._win = win
@@ -440,19 +410,41 @@ class JsApi:
     def toggle_maximize(self) -> dict[str, bool]:
         if not self._win:
             return {"maximized": False}
-        state = {"maximized": False}
+        state = {"maximized": self._maximized}
 
         def _toggle():
             hwnd = _get_hwnd(self._win)
             if not hwnd:
                 return
-            user32 = ctypes.windll.user32
-            if user32.IsZoomed(hwnd):
-                user32.ShowWindow(hwnd, SW_RESTORE)
+            u32 = ctypes.windll.user32
+            if u32.IsZoomed(hwnd):
+                u32.ShowWindow(hwnd, SW_RESTORE)
+                self._maximized = False
+                state["maximized"] = False
+                return
+            if self._maximized and self._restore_rect:
+                rx, ry, rw, rh = self._restore_rect
+                u32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+                u32.SetWindowPos.restype = ctypes.c_int
+                u32.SetWindowPos(hwnd, 0, rx, ry, rw, rh, 0x0004 | 0x0040)  # SWP_NOZORDER | SWP_SHOWWINDOW
+                self._maximized = False
                 state["maximized"] = False
             else:
-                user32.ShowWindow(hwnd, SW_MAXIMIZE)
-                state["maximized"] = True
+                rc = _RECT()
+                if u32.GetWindowRect(hwnd, ctypes.byref(rc)):
+                    self._restore_rect = (rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top)
+                area = _work_area_for_hwnd(hwnd)
+                if area:
+                    ax, ay, aw, ah = area
+                    u32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+                    u32.SetWindowPos.restype = ctypes.c_int
+                    u32.SetWindowPos(hwnd, 0, ax, ay, aw, ah, 0x0004 | 0x0040)
+                    self._maximized = True
+                    state["maximized"] = True
+                else:
+                    u32.ShowWindow(hwnd, SW_MAXIMIZE)
+                    self._maximized = True
+                    state["maximized"] = True
 
         _on_ui(self._win, _toggle)
         return state
@@ -598,6 +590,12 @@ class TrayController:
                 ni.Visible = True
                 self.icon = ni
                 self._ToolTipIcon = ToolTipIcon
+                try:
+                    from Microsoft.Win32 import PowerModes, SystemEvents
+                    self._on_power = lambda s, e: _notify_windows_wake() if e.Mode == PowerModes.Resume else None
+                    SystemEvents.PowerModeChanged += self._on_power
+                except Exception:
+                    pass
             except Exception:
                 pass
 
