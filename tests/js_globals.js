@@ -269,7 +269,7 @@ for (const html of fs.readdirSync(STATIC).filter(f => f.endsWith(".html")).sort(
   const txt = fs.readFileSync(path.join(STATIC, html), "utf8");
   const scriptTags = [...txt.matchAll(/<script\b([^>]*)>/g)].map(m => {
     const attrs = m[1];
-    const srcM = attrs.match(/\bsrc="((?:\/?[\w.\-]+\/)*[\w.\-]+\.js)(?:\?[^"]*)?"/);
+    const srcM = attrs.match(/\bsrc="(\/?(?:[\w.\-]+\/)*[\w.\-]+\.js)(?:\?[^"]*)?"/);
     if (!srcM) return null;
     const rel = srcM[1].replace(/^\//, "");
     if (!fs.existsSync(path.join(STATIC, rel))) return null;

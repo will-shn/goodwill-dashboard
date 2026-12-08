@@ -39,7 +39,7 @@ def test_js_page_globals():
 
 
 def test_html_local_assets_exist():
-    pat = re.compile(r'(?:src|href)="((?:/?[\w.\-]+/)*[\w.\-]+\.(?:js|css))"')
+    pat = re.compile(r'(?:src|href)="(\/?(?:[\w.\-]+\/)*[\w.\-]+\.(?:js|css))"')
     for html_file in sorted(STATIC.glob("*.html")):
         txt = html_file.read_text(encoding="utf-8")
         for ref in pat.findall(txt):

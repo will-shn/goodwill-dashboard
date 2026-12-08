@@ -1,3 +1,6 @@
+import {$, cls, esc, getJSON, num} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+
 /* Polymarket Analyzer — quote-style page with multi-outcome probability chart */
 (() => {
   initHeader();

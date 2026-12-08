@@ -1,3 +1,8 @@
+import {$, esc, getJSON, marketOpen, refetchIfStale} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+import {initSegs, riseChildren} from "/lib/motion.js";
+import {NF_SHORT, nfLabels, nfRow} from "/lib/news.js";
+
 // News: headlines filtered by place (country or region) and topic (asset class, commodity, sector, corporate event)
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const N = {geo: new Set(load("nfGeo", [])), topics: new Set(load("nfTopics", [])), hours: load("nfHours", 48), q: "",

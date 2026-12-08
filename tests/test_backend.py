@@ -794,7 +794,7 @@ def test_versioned_static_injects_import_map_and_stamps_subfolders():
         assert k.startswith("/") and k.endswith(".js"), f"bad key {k}"
         assert re.match(rf"^{re.escape(k)}\?v=\d+$", v), f"unstamped importmap url: {k} -> {v}"
     # ASSET regex matches flat, relative-subfolder, and leading-slash subfolder paths
-    for sample in ('src="home.js"', 'src="lib/format.js"', 'src="/lib/bridge.js"', 'href="style.css"'):
+    for sample in ('src="home.js"', 'src="/home.js"', 'src="lib/format.js"', 'src="/lib/bridge.js"', 'href="style.css"'):
         assert srv.VersionedStatic.ASSET.search(sample), f"ASSET failed to match {sample}"
 
 

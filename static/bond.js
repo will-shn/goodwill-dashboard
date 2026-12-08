@@ -1,4 +1,6 @@
-"use strict";
+import {$, cls, compact, esc, num} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+
 // Treasury page: /bond.html?cusip=XXXXXXXXX, opened from the screener's Treasuries list.
 // Data: /api/screener/bond/{cusip} (TreasuryDirect prices and auctions; measures computed in bonds.py).
 const CUSIP = (new URLSearchParams(location.search).get("cusip") || "").trim().toUpperCase();

@@ -2380,7 +2380,7 @@ def _start_warming():
 class VersionedStatic(StaticFiles):
     """Serves static/; every page's links to its own scripts and styles get ?v=<file's modified time>, so a changed
     file is a new address and a browser can't keep running an old cached copy. Pages are always sent fresh."""
-    ASSET = re.compile(r'(src|href)="((?:/?[\w.\-]+/)*[\w.\-]+\.(?:js|css))"')
+    ASSET = re.compile(r'(src|href)="(\/?(?:[\w.\-]+\/)*[\w.\-]+\.(?:js|css))"')
     HEAD_OPEN = re.compile(r"<head>", re.IGNORECASE)
     # A stamped page is reused for 10 s: building it takes a dozen file reads on the event loop, and while the server
     # is busy elsewhere (a first SEC overview) each one waited its turn, so a page could take 100-300 ms. An edited

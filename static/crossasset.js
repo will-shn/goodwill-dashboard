@@ -1,4 +1,8 @@
-"use strict";
+import {drawChart} from "/lib/charts.js";
+import {registerChart} from "/lib/export.js";
+import {$, cls, esc, getJSON, marketOpen, num, pct, quoteUrl, refetchIfStale} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+
 // Cross-Asset & Regimes page (/crossasset.html)
 (() => {
   const CA = {
