@@ -1,3 +1,11 @@
+import {RM, axisTicks, drawChart, relAttr, seriesChart} from "/lib/charts.js";
+import {CHARTS, registerChart} from "/lib/export.js";
+import {$, RANGE_LABEL, cls, compact, esc, getJSON, marketOpen, num, pct, quoteUrl} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+import {REDUCED, initSegs, replay} from "/lib/motion.js";
+import {NF_SHORT, nfLabels, nfRow} from "/lib/news.js";
+import {shortName} from "/lib/strip.js";
+
 // Workspace: a free-form page of panels (price charts, quote monitors, news, economic indicators, data points, the
 // calendar, yield curves, notes) that you can drag, resize, add and remove, on as many pages as you like.
 // Layouts are saved in this browser (localStorage "ws:v1").

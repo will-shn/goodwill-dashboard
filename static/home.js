@@ -1,4 +1,9 @@
-"use strict";
+import {drawChart, fcstPill, relAttr} from "/lib/charts.js";
+import {$, PRIVATE, RANGE_LABEL, ago, calRegionChips, calRegions, cls, compact, esc, etParts, getJSON, marketOpen, money, num, onPrivacy, pct, quoteUrl, refetchIfStale, signed} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+import {REDUCED, flash, replay, riseChildren, setPill, tweenNumber} from "/lib/motion.js";
+import {accessPill, openOutlets, readAttr} from "/lib/news.js";
+
 // Home page: the big news, what's coming up, headlines, a chart of any ticker, and a portfolio glance.
 
 const H = {symbol: localStorage.getItem("homeChart") || "^GSPC", range: localStorage.getItem("homeRange") || "6M",

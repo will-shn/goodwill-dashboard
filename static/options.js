@@ -1,4 +1,7 @@
-"use strict";
+import {$, cls, compact, esc, getJSON, marketOpen, num, pct} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+import {REDUCED, initSegs, setPill} from "/lib/motion.js";
+
 // Options lab: smile / term structure / surface, expected moves, implied vs realized, put-call parity and a
 // strategy builder. Implied vols, forwards and rates come from /api/options/*; the builder's pricing runs here
 // (Black-76 on each expiry's parity forward, each leg at its own implied vol).

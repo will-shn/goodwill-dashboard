@@ -1,4 +1,6 @@
-"use strict";
+import {$, cls, compact, esc, flagImg, getJSON, logoImg, money, num, quoteUrl, refetchIfStale} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+
 // Screener: stocks or ETFs for the whole US or Canadian market from Yahoo's screener (screener.py), filtered, sorted
 // and paged on the server. Filters are pills (TradingView-style); column sets are tabs; rows open the Quote page.
 // Each asset (stocks, ETFs) has its own configuration below and its own saved state; the market is shared.

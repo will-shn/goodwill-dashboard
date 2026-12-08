@@ -1,4 +1,8 @@
-"use strict";
+import {registerChart} from "/lib/export.js";
+import {$, esc, getJSON, marketOpen, num} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+import {REDUCED, replay} from "/lib/motion.js";
+
 // Curve analyzer: overlay curves across dates and countries, build spreads/butterflies from any legs,
 // and a tenor-by-tenor spread matrix. All maths runs here on the daily panels from /api/macro/curvepanel.
 
