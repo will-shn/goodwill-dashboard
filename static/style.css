@@ -1820,8 +1820,8 @@ html[data-theme="light"] ::-webkit-scrollbar-thumb:hover { background: rgba(0, 0
 
 /* ---------- Frameless desktop window controls (GoodWill) ---------- */
 html.is-desktop .top { user-select: none; -webkit-user-select: none; position: sticky; top: 0; }
-@media (max-width: 1780px) {
-  html.is-desktop .top .wrap { padding-right: 152px; }
+@media (max-width: 1920px) {
+  html.is-desktop .top .wrap { padding-right: 202px; }
 }
 .win-ctrls {
   position: absolute; right: 6px; top: 0; height: 56px;
