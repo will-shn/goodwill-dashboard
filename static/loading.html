@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GoodWill</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #0b0c0e; color: #e8eaed; font: 500 15px/1.4 Inter, system-ui, sans-serif; display: grid; place-items: center; }
+  .box { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .spin { width: 26px; height: 26px; border: 2.5px solid rgba(255,255,255,.14); border-top-color: #0a84ff; border-radius: 50%; animation: r .75s linear infinite; }
+  .sub { font-size: 12.5px; color: #8e8e93; }
+  @keyframes r { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="spin"></div>
+  <div>GoodWill</div>
+  <div class="sub">Starting local server…</div>
+</div>
+<script>
+  const target = "http://127.0.0.1:8000";
+  async function ping() {
+    try {
+      await fetch(target + "/api/alerts", { mode: "no-cors", cache: "no-store" });
+      location.replace(target + "/app.html");
+    } catch {
+      setTimeout(ping, 80);
+    }
+  }
+  ping();
+</script>
+</body>
+</html>

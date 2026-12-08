@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="workspace">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap ws-page">
+  <div class="ws-bar">
+    <div class="ws-tabs" id="wsTabs"></div>
+    <button class="toggle" id="wsNewPage" title="Add a page">+ Page</button>
+    <div class="ws-tools">
+      <span class="muted" id="wsHint">Drag a panel by its title bar · resize from the corner</span>
+      <button class="toggle" id="wsExp" title="Export workspace layouts as JSON">Export</button>
+      <button class="toggle" id="wsImp" title="Import workspace layouts from JSON">Import</button>
+      <input type="file" id="wsImpFile" accept=".json,application/json" hidden>
+      <button class="toggle" id="wsPop" title="Pop out Workspace tab">Pop out</button>
+      <button class="toggle" id="wsLock" aria-pressed="false">Lock layout</button>
+      <button class="toggle primary" id="wsAdd">+ Add panel</button>
+    </div>
+  </div>
+  <div class="ws" id="ws"><div class="ws-ph" id="wsPh" hidden></div></div>
+  <div class="empty ws-empty" id="wsEmpty" hidden>This page is empty. Use <b>+ Add panel</b> to add charts, quotes, news, indicators or the calendar.</div>
+</main>
+
+<div class="modal" id="wsModal" hidden>
+  <div class="card modal-card ws-modal" role="dialog" aria-modal="true" aria-labelledby="wsmTitle">
+    <div class="card-h"><h2 id="wsmTitle"></h2><button class="icon-btn" id="wsmClose" aria-label="Close">✕</button></div>
+    <div id="wsmBody"></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script src="workspace.js"></script>
+</body>
+</html>

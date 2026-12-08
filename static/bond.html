@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treasury</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html" data-also="/bond.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <a class="back" href="/screener.html#treasuries" id="backLink">‹ Back</a>
+
+  <section class="q-head">
+    <div>
+      <div class="q-sym"><b id="bCusip">—</b><span class="chip" id="bType"></span><span class="muted" id="bTerm"></span></div>
+      <div class="q-title-row"><img class="co-flag" src="/api/flag/us" alt="US" width="38" height="27" decoding="async" onerror="this.remove()"><h1 id="bName">Loading…</h1></div>
+      <div class="price-line"><span class="price big" id="bYield">—</span><span class="pill" id="bChg"></span><span class="q-abs" id="bPx"></span></div>
+      <div class="muted" id="bTime"></div>
+    </div>
+    <div class="q-ext" id="bSide"></div>
+  </section>
+  <div class="error card" id="bError" hidden></div>
+  <div class="f-note card" id="bNote" hidden></div>
+
+  <div class="q-grid" id="bBody" hidden>
+    <div class="stack">
+      <section class="card">
+        <div class="card-h"><h2>Where it sits on the curve</h2><span class="muted" id="curveSub"></span></div>
+        <svg class="b-svg" id="curveSvg"></svg>
+        <div class="b-legend"><span><i class="b-dot this"></i>This security</span><span><i class="b-dot otr"></i>On the run</span><span><i class="b-dot"></i>Other outstanding issues</span></div>
+        <div class="footnote">Yield to maturity against years to maturity (square-root scale) for every priced issue of the same kind. Click a dot to open it.</div>
+      </section>
+
+      <section class="card" id="pyCard" hidden>
+        <div class="card-h"><h2>Price and yield</h2><span class="muted">Clean price per $100 face</span></div>
+        <svg class="b-svg" id="pySvg"></svg>
+        <div class="b-legend"><span><i class="b-line"></i>Price at each yield</span><span><i class="b-line dash"></i>Duration estimate</span></div>
+        <div class="f-scroll"><table class="fin bt" id="scenTable"></table></div>
+        <div class="footnote">Each row reprices every remaining cash flow at the shifted yield. The gap between the curve and the straight line is convexity.</div>
+      </section>
+
+      <section class="card" id="cfCard" hidden>
+        <div class="card-h"><h2>Cash flows</h2><span class="muted" id="cfSub"></span></div>
+        <div class="f-scroll"><table class="fin bt" id="cfTable"></table></div>
+        <button class="linkbtn" id="cfMore" hidden></button>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-h"><h2>Key figures</h2></div>
+        <div class="kv two" id="bStats"></div>
+      </section>
+      <section class="card" id="holdCard" hidden>
+        <div class="card-h"><h2>Holding calculator</h2></div>
+        <label class="b-face">Face amount <span>$</span><input type="number" id="bFace" min="100" step="100" value="10000"></label>
+        <div class="kv two" id="bHold"></div>
+        <div class="footnote">Treasuries trade in multiples of $100 face. Cost includes the accrued interest a buyer pays the seller.</div>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Issue</h2></div>
+        <div class="kv two" id="bIssue"></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Nearby maturities</h2></div>
+        <div id="bNear"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="card" id="aucCard" style="margin-top:20px" hidden>
+    <div class="card-h"><h2>Auction history</h2><span class="muted" id="aucSub"></span></div>
+    <div class="f-scroll"><table class="fin bt" id="aucTable"></table></div>
+    <div class="footnote">Indirect bidders are mostly foreign central banks and funds bidding through dealers; direct bidders bid for their own account; dealers take what's left. Shares are of competitive awards. Source: TreasuryDirect.</div>
+  </section>
+  <div class="footnote" id="bSrc"></div>
+</main>
+<script src="common.js"></script>
+<script src="bond.js"></script>
+</body>
+</html>

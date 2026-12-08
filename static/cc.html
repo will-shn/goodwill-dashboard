@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FX & Commodities</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="cc">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero">
+    <div class="muted" id="mUpdated">Loading data…</div>
+    <h1 id="ccTitle">Foreign Exchange</h1>
+    <p class="m-lede" id="ccLede">Major &amp; emerging currencies, converter, strength, cross rates, BIS REER valuation, and rate drivers.</p>
+    <nav class="subnav" id="ccSubnav">
+      <a class="on" data-view="fx" href="/cc.html?view=fx">Foreign Exchange</a>
+      <a data-view="commodities" href="/cc.html?view=commodities">Commodities</a>
+      <a data-view="crypto" href="/cc.html?view=crypto">Crypto</a>
+    </nav>
+  </section>
+  <div class="error card" id="mError" hidden></div>
+
+  <section class="m-sec mk-top" data-cc-view="fx">
+    <div class="card">
+      <div class="card-h top-align"><div><h2>Currencies</h2><div class="muted mk-asof">Loading…</div></div><div class="seg" id="fxSeg"></div></div>
+      <div id="fxTable"><div class="empty">Loading…</div></div>
+      <div class="footnote">Click a pair for its full page: charts, technicals, seasonality, converter and related pairs. Click a column to sort.</div>
+    </div>
+    <div class="stack">
+      <div class="card"><div class="card-h"><h2>Currency converter</h2></div><div class="cv" id="mkConv"><div class="empty">Loading…</div></div></div>
+      <div class="card"><div class="card-h"><h2>Currency strength</h2><div class="seg" id="strSeg"><button data-k="d1" class="on">1D</button><button data-k="w1">1W</button><button data-k="m1">1M</button></div></div>
+        <div id="mkStrength"></div><div class="footnote">Each currency's average change against the other majors.</div></div>
+    </div>
+  </section>
+
+  <section class="m-sec" data-cc-view="fx"><div class="card">
+    <div class="card-h top-align"><div><h2>Cross rates</h2><div class="muted">One unit of the row currency in the column currency. Shading is today's change; click a rate to open the pair.</div></div></div>
+    <div id="mkCross"><div class="empty">Loading…</div></div>
+  </div></section>
+
+  <section class="m-sec" data-cc-view="fx"><div class="card" id="reerCard">
+    <div class="card-h top-align">
+      <div><h2>FX valuation: Real Effective Exchange Rates (BIS REER)</h2><div class="muted" id="reerSub">Inflation-adjusted, trade-weighted currency indices vs. their 10-year average (click a currency to chart)</div></div>
+    </div>
+    <div class="pf-sim-grid">
+      <div class="pf-tbl-wrap" id="reerTable"><div class="empty">Loading BIS REER indices…</div></div>
+      <div>
+        <div class="ex-h" id="reerChartTitle">10-year monthly REER index</div>
+        <div class="chart-wrap"><svg class="chart" id="reerChart" preserveAspectRatio="none"></svg><div class="tip" id="reerTip"></div></div>
+      </div>
+    </div>
+  </div></section>
+
+  <section class="m-sec" data-cc-view="commodities" hidden><div class="card">
+    <div class="card-h top-align"><div><h2>Commodities</h2><div class="muted mk-asof"></div></div><div class="seg" id="comSeg"></div></div>
+    <div id="comTable"><div class="empty">Loading…</div></div>
+    <div class="footnote">Front-month futures (Yahoo Finance continuous contracts). Click one for its full page, including the contract specs and futures curve.</div>
+  </div></section>
+
+  <section class="m-sec" data-cc-view="crypto" hidden><div class="card">
+    <div class="card-h top-align"><div><h2>Crypto</h2><div class="muted">US dollar prices, trading around the clock</div></div></div>
+    <div id="cryPulse" class="cry-pulse"></div>
+    <div id="cryTable"><div class="empty">Loading…</div></div>
+  </div></section>
+
+  <section class="m-sec" data-cc-view="fx">
+    <div class="card">
+      <div class="card-h top-align">
+        <div><h2>FX vs its drivers</h2><div class="muted" id="drvSub">Compare a currency or commodity with the rate spread that tends to move it</div></div>
+        <div class="seg" id="drvRanges"><button data-r="6M">6M</button><button class="on" data-r="1Y">1Y</button><button data-r="2Y">2Y</button><button data-r="5Y">5Y</button></div>
+      </div>
+      <div class="chips" id="drvPresets"></div>
+      <div class="drv-pick">
+        <label>Left axis <select id="drvA"></select></label>
+        <label>Right axis <select id="drvB"></select></label>
+        <label class="chk"><input type="checkbox" id="drvInv"> Invert right axis</label>
+      </div>
+      <div class="chart-wrap"><svg class="chart tall" id="drvChart" preserveAspectRatio="none"></svg><div class="tip" id="drvTip"></div></div>
+      <div class="lg" id="drvLegend"></div>
+      <div class="kv drv-stats" id="drvStats"></div>
+      <div class="t-note" id="drvNote"></div>
+    </div>
+  </section>
+
+  <section class="m-sec" data-cc-view="commodities" hidden>
+    <div class="curve-grid">
+      <div class="card">
+        <div class="card-h top-align"><div><h2>Oil futures curve</h2><div class="muted">Front 12 months, $/bbl</div></div><span class="badge flat" id="oilShape"></span></div>
+        <div class="chart-wrap"><svg class="small-chart" id="oilChart"></svg><div class="tip" id="oilTip"></div></div>
+        <div class="lg"><span><i style="background:#ff9f0a"></i>WTI</span><span><i style="background:#0a84ff"></i>Brent</span></div>
+        <div class="t-note">Upward-sloping (contango) usually means ample supply; downward-sloping (backwardation) means tight supply.</div>
+      </div>
+      <div class="card">
+        <div class="card-h top-align"><div><h2>One-month movers</h2><div class="muted">FX, commodities and equity indices, % change over 1 month</div></div></div>
+        <div class="movers" id="movers"><div class="empty">Loading…</div></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="sections"></div>
+  <div class="footnote" id="gaps"></div>
+  <div class="footnote">Sources: FRED (St. Louis Fed; ICE BofA, OECD, BLS, BEA series), Bank of Canada Valet, Statistics Canada, ECB Data Portal, Yahoo Finance. Market prices may be delayed.</div>
+</main>
+
+<div class="modal" id="modal" hidden>
+  <div class="card modal-card" role="dialog" aria-modal="true">
+    <div class="card-h top-align">
+      <div><button class="linkbtn md-back" id="mdBack" hidden></button><h2 id="mdTitle"></h2><div class="muted" id="mdSub"></div></div>
+      <button class="icon-btn" id="mdClose" aria-label="Close">✕</button>
+    </div>
+    <div class="price-line"><span class="price" id="mdVal"></span><span class="pill flat" id="mdChg"></span></div>
+    <div class="card-h" style="margin:10px 0 0"><div class="seg" id="mdRanges"><button data-r="1M">1M</button><button data-r="6M">6M</button><button class="on" data-r="1Y">1Y</button><button data-r="2Y">2Y</button><button data-r="5Y">5Y</button></div><div style="display:flex;gap:12px;align-items:center"><a class="more" id="mdAdv" href="#" hidden>Advanced chart ›</a><a class="more" id="mdFull" href="#" hidden>Open full page ›</a></div></div>
+    <div class="chart-wrap"><svg class="chart tall" id="mdChart" preserveAspectRatio="none"></svg><div class="tip" id="mdTip"></div></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script src="macro.js"></script>
+<script src="cc.js"></script>
+<script src="mkt.js"></script>
+</body>
+</html>

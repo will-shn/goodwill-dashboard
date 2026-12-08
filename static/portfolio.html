@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span><span class="sep">·</span><span id="updated">Loading…</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <div class="strip" id="strip"></div>
+
+  <section class="hero">
+    <div>
+      <div class="muted strong" id="heroLabel">Total portfolio value</div>
+      <h1><span id="total">—</span> <span class="ccy">CAD</span></h1>
+      <div class="sub"><b id="dayTotal">—</b> today <span class="sep">·</span> <b id="gainTotal">—</b> all time <span class="sep">·</span> <span id="fxNote"></span></div>
+    </div>
+    <div class="pf-hero-right">
+      <div class="seg" id="accounts" hidden><button class="on" data-a="All">All accounts</button></div>
+      <div class="ws-bar edit-only" id="wsBar">
+        <span class="muted ws-meta" id="wsMeta" hidden></span>
+        <button class="btn-sm" id="wsSyncBtn" type="button">Connect Wealthsimple</button>
+        <button class="btn-sm" id="wsManageBtn" type="button" hidden title="Wealthsimple connection settings">⚙</button>
+      </div>
+    </div>
+  </section>
+
+  <nav class="q-tabs pf-tabs" id="pfTabs"><button class="on" data-tab="overview">Overview</button><button data-tab="journal">Journal</button><button data-tab="income">Income &amp; Rebalance</button></nav>
+  <div id="pfOverview">
+  <div class="pf-grid">
+    <section class="card" id="holdings">
+      <div class="card-h"><h2>Holdings</h2>
+        <div class="seg" id="metric"><button class="on" data-m="day">Today</button><button data-m="gain">All time</button><button data-m="weight">Weight</button></div></div>
+      <div class="alloc" id="alloc"></div>
+      <div class="legend" id="legend"></div>
+      <div id="rows"></div>
+    </section>
+
+    <div class="stack">
+      <section class="card" id="perf">
+        <div class="card-h top-align">
+          <div><h2>Performance</h2><div class="muted" id="pSub">Your current holdings vs the S&amp;P 500 and S&amp;P/TSX</div></div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center">
+            <div class="seg" id="pMode" hidden><button class="on" data-pm="twr">True TWR</button><button data-pm="equity">Value vs Deposits</button><button data-pm="backtest">Backtest</button></div>
+            <div class="seg" id="pRanges"><button data-r="1M">1M</button><button data-r="6M">6M</button><button data-r="YTD">YTD</button><button class="on" data-r="1Y">1Y</button><button data-r="2Y">2Y</button><button data-r="5Y">5Y</button></div>
+          </div>
+        </div>
+        <div class="price-line"><span class="price" id="pRet">—</span><span class="pill flat" id="pVs"></span></div>
+        <div class="chart-wrap"><svg class="chart tall" id="pChart" preserveAspectRatio="none"></svg><div class="tip" id="pTip"></div></div>
+        <div class="lg" id="pLegend"><span><i style="background:var(--accent)"></i>Your holdings</span><span><i style="background:#ff9f0a"></i>S&amp;P 500</span><span><i style="background:#ff453a"></i>S&amp;P/TSX</span></div>
+        <div class="footnote" id="pNote"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>Risk</h2><span class="muted" id="riskWin"></span></div>
+        <div class="pf-tiles" id="risk"></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="pf-row">
+    <section class="card">
+      <div class="card-h"><h2>Exposure</h2></div>
+      <div id="expo"></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Concentration</h2></div>
+      <div class="pf-tiles" id="conc"></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Today's contributors</h2></div>
+      <div id="contrib"></div>
+    </section>
+  </div>
+
+  <!-- Risk lab: risk-adjusted return, capture, risk contribution, correlations, rolling beta (pfrisk.js) -->
+  <section class="card pf-wide" id="riskLab">
+    <div class="card-h">
+      <div><h2>Risk lab</h2><div class="muted" id="rlSub">Where your portfolio's risk comes from</div></div>
+    </div>
+    <div id="rlMsg" class="empty">Loading risk statistics…</div>
+    <div id="rlMain" hidden>
+      <div class="pf-tiles" id="rlTiles"></div>
+      <div class="rl-grid">
+        <div>
+          <div class="ex-h">Share of risk vs share of money</div>
+          <div class="lg rl-lg"><span><i class="rl-sw-w"></i>Weight</span><span><i class="rl-sw-r"></i>Risk share</span></div>
+          <div id="rlContrib"></div>
+        </div>
+        <div>
+          <div class="ex-h">Correlation of daily returns</div>
+          <div id="rlCorr" class="rl-corr"></div>
+        </div>
+      </div>
+      <div class="ex-h rl-beta-h">Rolling 3-month beta to the S&amp;P 500</div>
+      <div class="chart-wrap"><svg class="chart" id="rlBeta" preserveAspectRatio="none"></svg><div class="tip" id="rlBetaTip"></div></div>
+      <div class="footnote" id="rlNote"></div>
+    </div>
+  </section>
+
+  <section class="card pf-wide" id="attrCard">
+    <div class="card-h">
+      <div><h2>P&amp;L Attribution, Dividends &amp; Lots</h2><div class="muted">Price vs. USD/CAD FX return, dividend income, and FIFO lot cost basis</div></div>
+      <button class="btn-sm edit-only" id="addLotBtn">+ Add transaction</button>
+    </div>
+    <div class="pf-tiles pf-attr-tiles" id="attrTiles"></div>
+    <div id="attrTable" class="pf-tbl-wrap"></div>
+  </section>
+
+  <section class="card pf-wide" id="simCard">
+    <div class="card-h top-align">
+      <div><h2>What-if &amp; Rebalance Simulator</h2><div class="muted">Test hypothetical weights or share trades before editing holdings.json</div></div>
+      <div class="pf-sim-ctrls">
+        <div class="seg" id="simMode"><button class="on" data-m="weight">Target weight %</button><button data-m="qty">Share qty</button></div>
+        <button class="btn-sm" id="simEqBtn">Equal weight</button>
+        <button class="btn-sm" id="simResetBtn">Reset</button>
+        <button class="btn-sm primary" id="simRunBtn">Simulate</button>
+      </div>
+    </div>
+    <div class="pf-sim-grid">
+      <div>
+        <div class="pf-sim-add">
+          <input class="in-sm" id="simSearch" placeholder="Add symbol (e.g. XBB.TO, TLT, AAPL)…" autocomplete="off">
+          <div class="search-results" id="simSearchResults" hidden></div>
+        </div>
+        <div id="simRows" class="pf-tbl-wrap"></div>
+      </div>
+      <div>
+        <div class="pf-tiles" id="simTiles"></div>
+        <div class="chart-wrap"><svg class="chart" id="simChart" preserveAspectRatio="none"></svg><div class="tip" id="simTip"></div></div>
+        <div class="lg"><span><i style="background:var(--accent)"></i>Current</span><span><i style="background:#bf5af2"></i>Simulated (rebased)</span></div>
+      </div>
+    </div>
+  </section>
+  </div>
+  <div id="pfJournal" hidden></div>
+  <div id="pfIncome" hidden></div>
+</main>
+
+<div class="modal-bg" id="lotModal" hidden>
+  <div class="modal-card">
+    <div class="card-h"><h2 id="lotModalTitle">Add transaction lot</h2><button class="icon-btn" id="lotClose">✕</button></div>
+    <form id="lotForm" class="lot-form">
+      <label>Symbol <input class="in-sm" id="lotSym" required placeholder="e.g. VFV.TO"></label>
+      <label>Type <select class="in-sm" id="lotType"><option value="buy">Buy</option><option value="sell">Sell</option></select></label>
+      <label>Date <input class="in-sm" id="lotDate" type="date" required></label>
+      <label>Quantity <input class="in-sm" id="lotQty" type="number" step="any" min="0.0001" required></label>
+      <label>Price <input class="in-sm" id="lotPx" type="number" step="any" min="0" required></label>
+      <label>Fees <input class="in-sm" id="lotFees" type="number" step="any" min="0" value="0"></label>
+      <label>Account <input class="in-sm" id="lotAcct" value="Portfolio"></label>
+      <div class="lot-actions"><button type="submit" class="btn-sm primary">Save lot</button></div>
+    </form>
+  </div>
+</div>
+<div class="modal-bg ws-backdrop" id="wsModal" hidden>
+  <div class="ws-card" role="dialog" aria-modal="true" aria-labelledby="wsModalTitle">
+    <div class="ws-head">
+      <div class="ws-brand">
+        <div class="ws-logo" aria-hidden="true">W</div>
+        <div>
+          <h2 id="wsModalTitle">Connect Wealthsimple</h2>
+          <div class="ws-sub">Live portfolio sync · read-only</div>
+        </div>
+      </div>
+      <button class="ws-x" id="wsClose" type="button" aria-label="Close">✕</button>
+    </div>
+
+    <div id="wsConnectedView" hidden>
+      <div id="wsAcctsSummary" class="ws-accts"></div>
+      <div class="ws-conn-actions">
+        <button type="button" class="ws-btn-primary" id="wsModalSyncBtn">Sync now</button>
+        <div class="ws-conn-sub">
+          <button type="button" class="ws-btn-ghost" id="wsDisconnectBtn">Disconnect</button>
+          <button type="button" class="ws-btn-ghost" id="wsRestoreBtn" hidden>Restore model portfolio</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ws-tabs" id="wsTabs">
+      <button type="button" class="on" data-tab="token">Passkey / Browser</button>
+      <button type="button" data-tab="password">Email &amp; Password</button>
+    </div>
+
+    <form id="wsTokenForm" class="ws-form">
+      <ol class="ws-steps">
+        <li>Sign into <a href="https://my.wealthsimple.com" target="_blank" rel="noopener">my.wealthsimple.com</a> in Edge with your Passkey.</li>
+        <li>Press <b>F12</b> → <b>Network</b> → click any <code>graphql</code> request → right-click → <b>Copy as cURL</b> (or copy the <code>Authorization</code> header).</li>
+        <li>Paste it below and click <b>Connect &amp; Sync</b>.</li>
+      </ol>
+      <div class="ws-field">
+        <label for="wsTokenIn">Bearer token, cURL, or OAuth JSON</label>
+        <textarea class="ws-in ws-ta" id="wsTokenIn" rows="3" required placeholder="Paste Authorization: Bearer … or Copy as cURL here"></textarea>
+      </div>
+      <div class="ws-msg" id="wsTokMsg" hidden></div>
+      <div class="ws-actions">
+        <button type="button" class="ws-btn-ghost" id="wsTokCancelBtn">Cancel</button>
+        <button type="submit" class="ws-btn-primary" id="wsTokSubmitBtn">Connect &amp; Sync</button>
+      </div>
+    </form>
+
+    <form id="wsForm" class="ws-form" hidden>
+      <div class="ws-field">
+        <label for="wsEmail">Email</label>
+        <input class="ws-in" id="wsEmail" type="email" required autocomplete="username" placeholder="you@example.com">
+      </div>
+      <div class="ws-field">
+        <label for="wsPass">Password</label>
+        <input class="ws-in" id="wsPass" type="password" required autocomplete="current-password" placeholder="Enter your Wealthsimple password">
+      </div>
+      <div class="ws-field" id="wsOtpRow" hidden>
+        <label for="wsOtp">2FA verification code</label>
+        <input class="ws-in ws-otp" id="wsOtp" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="123456">
+      </div>
+      <div class="ws-msg" id="wsMsg" hidden></div>
+      <div class="ws-actions">
+        <button type="button" class="ws-btn-ghost" id="wsCancelBtn">Cancel</button>
+        <button type="submit" class="ws-btn-primary" id="wsSubmitBtn">Sign in &amp; Sync</button>
+      </div>
+    </form>
+
+    <div class="ws-foot">
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      <span>Password is never stored. Read-only OAuth token stays local on this PC; current portfolio is backed up automatically.</span>
+    </div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script src="portfolio.js"></script>
+<script src="pfrisk.js"></script>
+<script src="journal.js"></script>
+</body>
+</html>

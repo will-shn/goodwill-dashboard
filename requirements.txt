@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+yfinance
+feedparser
+python-dotenv
+requests
+openpyxl
+python-pptx
+trafilatura
+python-docx

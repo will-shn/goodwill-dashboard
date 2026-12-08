@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curve analyzer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="curves">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero">
+    <a class="linkbtn back-l" href="/rates.html">‹ Fixed income</a>
+    <h1>Curve analyzer</h1>
+    <p class="m-lede">Overlay curves across dates and countries, build any spread or butterfly, and see where it sits in its history.</p>
+    <nav class="subnav" id="fiSubnav">
+      <a href="/rates.html">Overview</a>
+      <a class="on" href="/curves.html">Curve Analyzer</a>
+      <a href="/rates.html?view=polymarket">Prediction Markets</a>
+      <a href="/rates.html?view=cb">Central Banks</a>
+      <a href="/rates.html?view=growth">Growth</a>
+      <a href="/rates.html?view=inflation">Inflation</a>
+      <a href="/rates.html?view=labour">Labour</a>
+      <a href="/rates.html?view=rates">Rates &amp; Sovereigns</a>
+      <a href="/rates.html?view=intl">Euro / UK / Japan</a>
+      <a href="/rates.html?view=credit">Credit</a>
+    </nav>
+  </section>
+  <div class="error card" id="cvError" hidden></div>
+
+  <section class="card cv-main" id="cvCard">
+    <div class="cv-ctl">
+      <div><span class="ctl-l">Curves</span><div class="chips small" id="cvCurves"></div></div>
+      <div><span class="ctl-l">Dates</span><div class="chips small" id="cvDates"></div></div>
+      <div class="cv-custom"><span class="ctl-l">Add a date</span><input type="date" id="cvDate"><button class="linkbtn" id="cvDateAdd">Add</button></div>
+      <div><span class="ctl-l">Show</span><div class="seg" id="cvMode"><button class="on" data-m="level">Yields</button><button data-m="change">Change vs today</button></div></div>
+      <div class="cv-fs-slot"><button class="cv-fs-btn" data-fs="cv" title="Full screen with advanced options (Esc to leave)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Full screen</span></button></div>
+    </div>
+    <aside class="cv-adv" aria-label="Advanced chart options">
+      <div class="cv-adv-h">Advanced</div>
+      <div><span class="ctl-l">Maturity axis</span><div class="seg" id="cvAxis"><button data-v="sqrt">Square root</button><button data-v="lin">Linear</button><button data-v="log">Log</button></div></div>
+      <div><span class="ctl-l">Lines</span><div class="seg" id="cvSmooth"><button data-v="0">Straight</button><button data-v="1">Smooth</button></div></div>
+      <div><span class="ctl-l">Value labels</span><div class="seg" id="cvLabels"><button data-v="off">Off</button><button data-v="now">Today</button><button data-v="all">All</button></div></div>
+      <div><span class="ctl-l">Markers</span><div class="seg" id="cvDots"><button data-v="now">Today</button><button data-v="all">Every line</button></div></div>
+      <div><span class="ctl-l">Yield axis</span><div class="seg" id="cvZero"><button data-v="0">Fit</button><button data-v="1">From zero</button></div></div>
+      <div class="footnote">These apply in full screen only. Esc leaves.</div>
+    </aside>
+    <div class="chart-wrap"><svg class="chart cv-chart" id="cvChart"></svg><div class="tip" id="cvTip"></div></div>
+    <div class="lg" id="cvLegend"></div>
+    <div class="cv-table" id="cvTable"></div>
+    <div class="footnote">Maturity axis is square-root scaled so the front end isn't squashed. Canada "Long" is the Bank of Canada long-term benchmark (~30Y); euro curve is the ECB AAA-rated government curve; UK uses SONIA plus Bank of England par yields (5Y, 10Y, 20Y; no free 2Y); Japan is the Ministry of Finance JGB curve.</div>
+  </section>
+
+  <section class="m-sec" id="spreads">
+    <div class="card-h"><h2 class="sec-h">Spreads &amp; butterflies</h2><div class="sp-h-r"><div class="seg" id="spRanges"><button data-r="1Y">1Y</button><button class="on" data-r="2Y">2Y</button><button data-r="5Y">5Y</button><button data-r="MAX">Max</button></div><button class="cv-fs-btn" data-fs="sp" title="Full screen with advanced options (Esc to leave)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Full screen</span></button></div></div>
+    <p class="blurb">Pick legs from any curve. Spreads are A − B; butterflies are 2 × body − both wings. All in basis points.</p>
+    <div class="card">
+      <div class="sp-build">
+        <div class="seg" id="spKind"><button class="on" data-k="spread">Spread</button><button data-k="fly">Butterfly</button></div>
+        <div class="sp-legs" id="spLegs"></div>
+        <button class="btn" id="spAdd">Add to chart</button>
+      </div>
+      <div class="sp-presets"><span class="ctl-l">Presets</span><div class="chips small" id="spPresets"></div></div>
+      <div class="chart-wrap"><svg class="chart tall" id="spChart" preserveAspectRatio="none"></svg><div class="tip" id="spTip"></div></div>
+      <div class="sp-table" id="spTable"></div>
+      <div class="footnote">z-score and percentile compare today with the selected window. Cross-country spreads use each market's latest close on the same date.</div>
+    </div>
+    <aside class="cv-adv" aria-label="Advanced chart options">
+      <div class="cv-adv-h">Advanced</div>
+      <div><span class="ctl-l">Show</span><div class="seg" id="spShow"><button data-v="level">Level</button><button data-v="chg">Change since start</button></div></div>
+      <div><span class="ctl-l">Smoothing</span><div class="seg" id="spSmooth"><button data-v="0">Off</button><button data-v="5">5-day</button><button data-v="20">20-day</button></div></div>
+      <div><span class="ctl-l">Bands</span><div class="seg" id="spBands"><button data-v="off">Off</button><button data-v="mean">Mean</button><button data-v="1">±1σ</button><button data-v="2">±2σ</button></div></div>
+      <div class="cv-adv-win"><span class="ctl-l">Custom window</span><label>From <input type="date" id="spFrom"></label><label>To <input type="date" id="spTo"></label><button class="linkbtn" id="spWinReset" hidden>Back to the range buttons</button></div>
+      <div class="footnote">These apply in full screen only. Bands are each line's mean and standard deviation over the window; the table's statistics use the window too. Esc leaves.</div>
+    </aside>
+  </section>
+
+  <section class="m-sec">
+    <div class="card-h"><h2 class="sec-h">Spread matrix</h2>
+      <div class="cv-mx-ctl"><div class="seg" id="mxCurve"><button data-c="US">US</button><button data-c="CA">Canada</button><button data-c="EU">Euro AAA</button><button data-c="UK">UK</button><button data-c="JP">Japan</button></div><div class="seg" id="mxMode"><button class="on" data-m="now">Level</button><button data-m="m1">1M change</button><button data-m="z">z-score (2Y)</button></div></div></div>
+    <p class="blurb">Every pair of tenors on one curve: row minus column, in bp. Click a cell to chart that spread.</p>
+    <div class="card"><div class="mx" id="mx"></div></div>
+  </section>
+  <div class="footnote">Sources: FRED (US Treasury constant-maturity yields, SONIA), Bank of Canada Valet, ECB Data Portal, Bank of England, Japan Ministry of Finance. Daily closes.</div>
+</main>
+
+<script src="common.js"></script>
+<script src="curves.js"></script>
+</body>
+</html>

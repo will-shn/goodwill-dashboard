@@ -1,0 +1,25 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dashboard",
+      "runtimeExecutable": ".venv\\Scripts\\python.exe",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "server:app",
+        "--port",
+        "8000"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "dashboard-dev",
+      "runtimeExecutable": "C:\\Users\\willi\\AppData\\Local\\MarketsDashboard\\venv\\Scripts\\python.exe",
+      "runtimeArgs": [
+        "tests/dev_server.py"
+      ],
+      "port": 8001
+    }
+  ]
+}

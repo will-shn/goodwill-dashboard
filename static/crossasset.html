@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cross-Asset</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="crossasset">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero">
+    <div class="muted" id="caAsOf">Loading cross-asset data…</div>
+    <h1>Cross-Asset &amp; Regimes</h1>
+    <p class="m-lede">Rolling cross-asset correlations, US dollar liquidity &amp; NY Fed funding plumbing, CFTC futures positioning, and the IMF global sovereign scorecard.</p>
+  </section>
+
+  <!-- 1. Cross-Asset Correlation Matrix & Regime Chart -->
+  <section class="m-sec">
+    <div class="card">
+      <div class="card-h top-align">
+        <div><h2>Cross-asset correlation matrix</h2><div class="muted">Daily log-return correlations across equities, rates, credit, commodities, FX, and crypto</div></div>
+        <div class="seg" id="corrWin"><button data-w="30D">30D</button><button data-w="90D" class="on">90D</button><button data-w="1Y">1Y</button></div>
+      </div>
+      <div class="pf-tbl-wrap" id="corrMatrix"><div class="empty">Loading correlation matrix…</div></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-h top-align">
+        <div><h2>60-day rolling regime correlations</h2><div class="muted">Track stock–bond, stock–dollar, and oil–CAD correlation shifts through zero</div></div>
+        <div class="seg" id="regPick">
+          <button data-k="spx_tlt" class="on">S&amp;P 500 vs TLT</button>
+          <button data-k="spx_dxy">S&amp;P 500 vs DXY</button>
+          <button data-k="spx_gold">S&amp;P 500 vs Gold</button>
+          <button data-k="oil_cad">WTI vs USD/CAD</button>
+        </div>
+      </div>
+      <div class="chart-wrap"><svg class="chart" id="regChart" preserveAspectRatio="none"></svg><div class="tip" id="regTip"></div></div>
+    </div>
+  </section>
+
+  <!-- 2. US Net Liquidity & Funding Plumbing -->
+  <section class="m-sec">
+    <div class="card">
+      <div class="card-h top-align">
+        <div><h2>US net liquidity &amp; funding plumbing</h2><div class="muted">Net Liquidity = Fed Balance Sheet (WALCL) − Treasury General Account (TGA) − NY Fed ON RRP</div></div>
+      </div>
+      <div class="pf-tiles" id="liqTiles"><div class="empty">Loading NY Fed, Treasury Fiscal Data &amp; FRED series…</div></div>
+      <div class="chart-wrap" style="margin-top:12px"><svg class="chart tall" id="liqChart" preserveAspectRatio="none"></svg><div class="tip" id="liqTip"></div></div>
+      <div class="lg"><span><i style="background:#0a84ff"></i>US Net Liquidity ($T, left)</span><span><i style="background:#ff9f0a"></i>S&amp;P 500 (right)</span></div>
+      <div class="footnote">Sources: Federal Reserve Bank of New York Markets API (SOFR, EFFR, ON RRP), US Treasury Fiscal Data (Daily Treasury Statement TGA &amp; Debt to the Penny), and FRED.</div>
+    </div>
+  </section>
+
+  <!-- 3. CFTC Commitment of Traders (COT) Positioning -->
+  <section class="m-sec">
+    <div class="card">
+      <div class="card-h top-align">
+        <div><h2>CFTC Commitment of Traders (COT) positioning</h2><div class="muted" id="cotSub">Weekly non-commercial (speculative) net futures positioning vs. 3-year range</div></div>
+        <div class="seg" id="cotGrp">
+          <button data-g="All" class="on">All</button>
+          <button data-g="Equities">Equities</button>
+          <button data-g="Rates">Rates</button>
+          <button data-g="FX">FX</button>
+          <button data-g="Commodities">Commodities</button>
+        </div>
+      </div>
+      <div class="pf-sim-grid">
+        <div class="pf-tbl-wrap" id="cotTable"><div class="empty">Loading CFTC positioning…</div></div>
+        <div>
+          <div class="ex-h" id="cotChartTitle">Click any contract to chart its 3-year positioning</div>
+          <div class="chart-wrap"><svg class="chart" id="cotChart" preserveAspectRatio="none"></svg><div class="tip" id="cotTip"></div></div>
+          <div class="footnote">Net speculative positioning as % of total open interest. Crowded Long ≥ 85th percentile; Crowded Short ≤ 15th percentile over 3 years.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Global Sovereign Macroeconomic Scorecard -->
+  <section class="m-sec">
+    <div class="card">
+      <div class="card-h top-align">
+        <div><h2>Global sovereign macroeconomic scorecard</h2><div class="muted" id="sovSub">IMF World Economic Outlook projections across major economies (click a column to sort)</div></div>
+      </div>
+      <div class="pf-tbl-wrap" id="sovTable"><div class="empty">Loading IMF WEO sovereign data…</div></div>
+    </div>
+  </section>
+</main>
+<script src="common.js"></script>
+<script src="crossasset.js"></script>
+</body>
+</html>

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quote</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <a class="back" href="/" id="backLink">‹ Back</a>
+
+  <section class="q-head" id="qHead">
+    <div>
+      <div class="q-sym"><b id="qSym">—</b><span class="chip" id="qType"></span><span class="muted" id="qEx"></span></div>
+      <div class="q-title-row"><span id="qBadge"></span><h1 id="qName">Loading…</h1></div>
+      <div class="price-line"><span class="price big" id="qPrice">—</span><span class="pill" id="qChg"></span><span class="q-abs" id="qAbs"></span></div>
+      <div class="muted" id="qTime"></div>
+    </div>
+    <div class="q-ext" id="qExt"></div>
+  </section>
+  <div class="error card" id="qError" hidden></div>
+
+  <nav class="q-tabs" id="qTabs" hidden>
+    <button data-t="summary" class="on">Summary</button><button data-t="chart">Chart</button><button data-t="financials">Financials</button><button data-t="segments">Segments &amp; Debt</button><button data-t="dcf">Valuation (DCF)</button><button data-t="comps">Comps</button><button data-t="filings">Filings &amp; Insiders</button>
+    <span class="q-tabs-r"><span class="muted" id="fAsOf" hidden></span><button class="btn" id="followBtn" type="button" hidden>Follow symbol</button><button class="btn" id="popChartBtn" type="button" title="Pop out chart">Pop out</button><button class="btn" id="tsBtn" type="button">Tear sheet</button><button class="btn" id="xlsBtn" disabled hidden title="Export the model to Excel"><span class="q-long">Export model to </span>Excel</button></span>
+  </nav>
+
+  <div id="pane-summary">
+  <div class="qe-bar card" id="qEarnBar" hidden></div>
+  <div class="q-grid">
+    <div class="stack">
+      <section class="card" id="chartCard">
+        <div class="card-h">
+          <div class="rng-l"><div class="seg" id="ranges"><button data-r="1D">1D</button><button data-r="5D">5D</button><button class="on" data-r="1M">1M</button><button data-r="6M">6M</button><button data-r="YTD">YTD</button><button data-r="1Y">1Y</button><button data-r="5Y">5Y</button><button data-r="MAX">Max</button><button data-r="CUSTOM">Custom</button></div><span class="pill flat" id="rangeChg"></span></div>
+          <div class="rng-l"><div class="chips small" id="overlays">
+            <button data-o="sma20"><i style="background:#ffd60a"></i>SMA 20</button>
+            <button data-o="sma50" class="on"><i style="background:#0a84ff"></i>SMA 50</button>
+            <button data-o="sma200" class="on"><i style="background:#bf5af2"></i>SMA 200</button>
+            <button data-o="bb"><i style="background:#8e8e93"></i>Bollinger</button>
+          </div><a class="linkbtn adv-link" href="#chart">Advanced chart ›</a></div>
+        </div>
+        <div class="cust-rng" id="custRng" hidden>
+          <label>From <input type="date" class="in-sm" id="custFrom"></label>
+          <label>To <input type="date" class="in-sm" id="custTo"></label>
+          <button type="button" class="btn-sm primary" id="custApply">Apply</button>
+        </div>
+        <div class="chart-wrap"><svg class="chart tall" id="chart" preserveAspectRatio="none"></svg><div class="tip" id="tip"></div></div>
+        <div class="footnote" id="chartNote"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>Key stats</h2></div>
+        <div class="kv" id="stats"></div>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card" id="posCard" hidden>
+        <div class="card-h"><h2>Your position</h2></div>
+        <div id="pos"></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Performance</h2></div>
+        <div class="perf" id="perf"></div>
+      </section>
+      <section class="card" id="aboutCard" hidden>
+        <div class="card-h"><h2>About</h2></div>
+        <div id="about"></div>
+      </section>
+    </div>
+  </div>
+
+  <div id="qxTop"></div>
+
+  <section class="tech-sec" id="techSec">
+    <div class="card-h"><h2 class="sec-h">Technicals</h2><span class="muted" id="techAsOf"></span></div>
+    <div class="tech-grid" id="tech"></div>
+    <div class="footnote">Computed from daily closes. Indicators describe recent price behaviour; they are not buy or sell signals.</div>
+  </section>
+
+  <div id="qxBottom"></div>
+
+  <section class="card" style="margin-top:20px">
+    <div class="card-h"><h2>News</h2></div>
+    <div class="news-grid" id="qNews"><div class="empty">Loading…</div></div>
+  </section>
+  </div>
+
+  <!-- Advanced chart (tchart.js) -->
+  <div id="pane-chart" hidden><div id="tc"></div></div>
+
+  <!-- Financials, segments and valuation (stocks only; dcf.js) -->
+  <div id="pane-fin" hidden>
+  <div class="error card" id="fError" hidden></div>
+  <div class="f-note card" id="fNote" hidden></div>
+  <!-- Financials -->
+  <section id="tab-fin">
+    <section class="card">
+      <div class="card-h">
+        <div class="seg" id="stmt"><button data-s="income" class="on">Income statement</button><button data-s="balance">Balance sheet</button><button data-s="cashflow">Cash flow</button></div>
+        <div class="seg sm" id="period"><button data-p="annual" class="on">Annual</button><button data-p="quarterly">Quarterly</button></div>
+      </div>
+      <div class="f-scroll"><table class="fin" id="finTable"></table></div>
+      <div class="footnote" id="finNote"></div>
+    </section>
+  </section>
+
+  <!-- Segments & debt -->
+  <section id="tab-seg" hidden>
+    <div id="segBody"><div class="card empty">Loading SEC filings…</div></div>
+  </section>
+
+  <!-- Model & DCF -->
+  <section id="tab-dcf" hidden>
+    <div class="dcf-top">
+      <section class="card val-card">
+        <div class="card-h"><h2>Valuation</h2><div class="seg sm" id="tvMethod"><button data-m="gordon">Perpetuity</button><button data-m="exit">Exit multiple</button><button data-m="avg">Average</button></div></div>
+        <div class="val-big"><div><div class="muted">Implied value per share</div><div class="price big" id="vPrice">—</div></div>
+          <div><div class="muted">vs current</div><div class="val-up"><span class="pill" id="vUp">—</span> <span class="muted" id="vCur"></span></div></div></div>
+        <div class="kv two" id="vStats"></div>
+        <div class="footnote">Unlevered FCF = EBIT × (1 − tax) + D&amp;A − capex + change in working capital (cash effect). Stock-based compensation is treated as a real cost.</div>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>WACC</h2><b class="wacc-out" id="wOut">—</b></div>
+        <div class="form-grid" id="waccForm"></div>
+        <div class="footnote" id="wNote"></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Terminal value &amp; bridge</h2></div>
+        <div class="form-grid" id="tvForm"></div>
+      </section>
+    </div>
+
+    <!-- Valuation history: the stock's multiples against its own average (valhist.js) -->
+    <section class="card vh-card" id="vhCard">
+      <div class="card-h"><h2>Valuation history</h2>
+        <div class="row-actions"><div class="seg sm" id="vhMult"></div><div class="seg sm" id="vhWin"><button data-w="5y" class="on">5Y</button><button data-w="10y">10Y</button></div></div></div>
+      <div id="vhMsg" class="empty">Loading valuation history…</div>
+      <div id="vhMain" hidden>
+        <div class="vh-verdict" id="vhVerdict"></div>
+        <div class="chart-wrap"><svg class="chart" id="vhChart" preserveAspectRatio="none"></svg><div class="tip" id="vhTip"></div></div>
+        <div class="kv vh-stats" id="vhStats"></div>
+        <div class="footnote" id="vhNote"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><h2>Forecast drivers</h2>
+        <div class="row-actions"><span class="muted">Blue cells are inputs. History shows what the statements imply.</span><button class="toggle" id="resetBtn">Reset to defaults</button></div></div>
+      <div class="f-scroll"><table class="fin model" id="drvTable"></table></div>
+    </section>
+
+    <section class="card" id="buildCard" hidden>
+      <div class="card-h"><h2>Revenue build</h2><span class="muted">Lines picked on the Segments tab. Other / unallocated revenue is held flat.</span></div>
+      <div class="f-scroll"><table class="fin model" id="buildTable"></table></div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><h2>Projected financials</h2><span class="muted" id="checkNote"></span></div>
+      <div class="f-scroll"><table class="fin model" id="projTable"></table></div>
+    </section>
+
+    <div class="dcf-sens">
+      <section class="card"><div class="card-h"><h2>Value per share: WACC × terminal growth</h2></div><div class="f-scroll"><table class="fin sens" id="sensG"></table></div></section>
+      <section class="card"><div class="card-h"><h2>Value per share: WACC × exit multiple</h2></div><div class="f-scroll"><table class="fin sens" id="sensX"></table></div></section>
+    </div>
+  </section>
+  </div>
+
+  <!-- Peer comparables (stocks only; filings.js) -->
+  <div id="pane-comps" hidden><div id="compsBody"></div></div>
+
+  <!-- SEC EDGAR filings, downloads, Form 4 insiders & earnings schedule (stocks only; filings.js) -->
+  <div id="pane-filings" hidden><div id="filingsBody"></div></div>
+</main>
+<script src="common.js"></script>
+<script src="dcf.js"></script>
+<script src="valhist.js"></script>
+<script src="filings.js"></script>
+<script src="tchart-ext.js"></script>
+<script src="tchart.js"></script>
+<script src="mkt.js"></script>
+<script src="qextra.js"></script>
+<script src="tearsheet.js"></script>
+<script src="quote.js"></script>
+</body>
+</html>

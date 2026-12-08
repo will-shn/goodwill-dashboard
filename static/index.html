@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markets</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <div class="strip" id="strip"></div>
+
+  <section class="h-hero">
+    <div>
+      <div class="muted strong" id="hDate"></div>
+      <h1 id="hHello">Good morning</h1>
+    </div>
+    <a class="h-port" id="hPort" href="/portfolio.html">
+      <span class="muted">Your portfolio</span>
+      <b id="hTotal">—</b>
+      <span id="hDay" class="flat">—</span>
+    </a>
+  </section>
+
+  <!-- Morning Market Brief + Voice Briefing (Gemini 3.8 TTS) -->
+  <section class="card mb-card" id="briefCard">
+    <div class="mb-head">
+      <div class="mb-title">
+        <span class="chat-orb"></span>
+        <div>
+          <div class="mb-row">
+            <h2>Morning Market Brief</h2>
+            <span class="mb-regime" id="mbRegime" hidden></span>
+            <span class="muted mb-meta" id="mbMeta"></span>
+          </div>
+        </div>
+      </div>
+      <div class="mb-ctrls">
+        <button type="button" class="mb-play" id="mbPlay" hidden>
+          <span class="mb-ic" id="mbPlayIc">▶</span>
+          <span id="mbPlayTxt">Listen</span>
+          <span class="mb-eq" id="mbEq" hidden><i></i><i></i><i></i></span>
+        </button>
+        <select class="mb-sel" id="mbVoice" title="Voice" hidden>
+          <option value="Kore">Kore</option>
+          <option value="Charon">Charon</option>
+          <option value="Aoede">Aoede</option>
+          <option value="Fenrir">Fenrir</option>
+          <option value="Puck">Puck</option>
+        </select>
+        <button type="button" class="mb-pill" id="mbSpeed" title="Playback speed" hidden>1×</button>
+        <button type="button" class="mb-icon" id="mbRefresh" title="Regenerate today's brief" hidden>↻</button>
+        <button type="button" class="mb-icon" id="mbCollapse" title="Collapse or expand">▾</button>
+      </div>
+    </div>
+    <div class="mb-prog" id="mbProg" hidden><i id="mbProgFill"></i></div>
+    <div class="mb-body" id="mbBody">
+      <div class="mb-cta">
+        <span class="muted">Synthesize today's brief across Canadian &amp; US rates, Canadian &amp; US equities, Europe, and Iran — with optional voice briefing.</span>
+        <button type="button" class="btn-sm primary" id="mbGenBtn">Generate Brief</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="h-grid">
+    <!-- left: the big news -->
+    <section class="card h-big">
+      <div class="card-h"><h2>The big news</h2><span class="muted" id="bigUpdated"></span></div>
+      <div id="bigNews"><div class="empty">Loading…</div></div>
+      <div class="footnote" id="bigMethod"></div>
+    </section>
+
+    <!-- middle: what's coming up + headlines -->
+    <div class="stack">
+      <section class="card" id="relCard">
+        <div class="card-h"><h2>Just released</h2>
+          <div class="seg" id="relFilter"><button class="on" data-f="all">All</button><button data-f="data">Data</button><button data-f="earn">Earnings</button></div></div>
+        <div class="rel-sum" id="relSum"></div>
+        <div id="released"><div class="empty">Loading…</div></div>
+        <button class="linkbtn rel-more" id="relMore" hidden></button>
+        <div class="footnote">The last 3 days, for the regions picked under Coming up. Data: the new print against the previous one, with the official release and the first news story about it. Earnings: reported EPS against the analyst estimate (Yahoo Finance; beat or miss by 1% or more), with the first story. Euro-area, UK and Japanese prints come without actuals; the story has the number. Times ET.</div>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Coming up</h2>
+          <div class="seg" id="agendaFilter"><button class="on" data-f="all">All</button><button data-f="macro">Data</button><button data-f="earn">Earnings</button></div></div>
+        <div class="chips small" id="agendaRegions"></div>
+        <div id="agenda"><div class="empty">Loading…</div></div>
+        <div class="footnote">Economic releases (high and medium impact) and central-bank decisions for the regions you pick, plus earnings for your stocks and large US and Canadian companies, next 7 days. Times ET.</div>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Headlines</h2><span class="muted" id="newsUpdated"></span></div>
+        <div class="chips" id="regions"></div>
+        <div id="headlines"><div class="empty">Loading…</div></div>
+      </section>
+    </div>
+
+    <!-- right: chart of any ticker -->
+    <section class="card h-chart">
+      <div class="card-h top-align">
+        <div style="min-width:0">
+          <div class="h-sym"><span class="muted" id="cName">—</span>
+            <button class="linkbtn" id="cChange">Change</button></div>
+          <div class="price-line"><span class="price" id="cPrice">—</span><span class="pill flat" id="cChg"></span></div>
+          <div class="muted" id="cTime"></div>
+        </div>
+      </div>
+      <div class="picker" id="picker" hidden>
+        <input class="search" id="pickInput" placeholder="Any ticker, index, FX pair or crypto" autocomplete="off" spellcheck="false">
+        <div class="pick-quick" id="pickQuick"></div>
+        <div class="pick-results" id="pickResults"></div>
+      </div>
+      <div class="seg" id="cRanges"><button data-r="1D">1D</button><button data-r="5D">5D</button><button data-r="1M">1M</button><button class="on" data-r="6M">6M</button><button data-r="YTD">YTD</button><button data-r="1Y">1Y</button><button data-r="5Y">5Y</button></div>
+      <div class="chart-wrap"><svg class="chart tall" id="cChart" preserveAspectRatio="none"></svg><div class="tip" id="cTip"></div></div>
+      <div class="kv two" id="cStats"></div>
+      <a class="more" id="cLink" href="#">Full details ›</a>
+    </section>
+  </div>
+</main>
+<script src="common.js"></script>
+<script src="home.js"></script>
+</body>
+</html>

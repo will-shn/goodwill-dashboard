@@ -1,0 +1,30 @@
+.venv/
+__pycache__/
+.env
+wealthsimple_session.json
+wealthsimple_meta.json
+wealthsimple_history.json
+holdings.backup.json
+wealthsimple_activities.json
+journal.json
+rebalance_targets.json
+thirteenf_funds.json
+notifications_config.json
+
+# personal portfolio data (kept out so the repository is safe to share)
+holdings.json
+holdings.previous.json
+watchlist.json
+alerts.json
+strip.json
+
+# data the app collects or caches while it runs
+cache/
+feed_cache.json
+options_iv.json
+fedpath_history.json
+*.log
+
+# tool working folders
+.superpowers/
+.claude/settings.local.json

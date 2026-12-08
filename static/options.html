@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Options lab</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="options">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero o-hero">
+    <h1>Options lab</h1>
+    <p class="m-lede">Live option chains for US-listed names: the volatility smile and surface, the moves the market is pricing, implied against realized volatility, put-call parity, and a strategy builder.</p>
+    <div class="o-pick">
+      <form id="oForm" class="o-sym"><input id="oSym" placeholder="Ticker, e.g. SPY" autocomplete="off" spellcheck="false"><button class="btn" type="submit">Load</button></form>
+      <div class="chips small" id="oQuick"></div>
+    </div>
+  </section>
+  <div class="error card" id="oError" hidden></div>
+
+  <section class="card o-head" id="oHead">
+    <div class="o-name"><div class="muted" id="oName">—</div><div class="o-spot"><b id="oSpot">—</b> <span class="pill flat" id="oChg">—</span></div><div class="muted" id="oImplied"></div></div>
+    <div class="pf-tiles o-tiles" id="oTiles"></div>
+  </section>
+
+  <section class="m-sec">
+    <div class="card-h"><h2 class="sec-h">Volatility</h2><div class="seg" id="vView"><button class="on" data-v="smile">Smile</button><button data-v="term">Term structure</button><button data-v="surface">Surface</button></div></div>
+    <p class="blurb" id="vBlurb"></p>
+    <div class="card">
+      <div class="o-ctl" id="vCtl"></div>
+      <div class="chart-wrap" id="vChartWrap"><svg class="chart tall" id="vChart"></svg><div class="tip" id="vTip"></div></div>
+      <div id="vSurface" hidden></div>
+      <div class="lg" id="vLegend"></div>
+      <div class="footnote" id="vNote">Implied volatility is solved here from bid/ask midpoints (Black-76, out-of-the-money side) with the forward taken from put-call parity, so dividends are built in. Strikes without a two-sided quote are left out.</div>
+    </div>
+  </section>
+
+  <section class="m-sec">
+    <div class="card-h"><h2 class="sec-h">Expected moves</h2></div>
+    <p class="blurb">What the at-the-money straddle costs is what the market charges for the move to each expiry: the stock has to move more than that, either way, for a straddle buyer to profit.</p>
+    <div class="card"><div class="sp-table o-table" id="emTable"></div>
+      <div class="footnote">1σ range: forward ± forward × at-the-money IV × √time, about a two-in-three chance under the model. The straddle is usually about 80% of the 1σ move.</div></div>
+  </section>
+
+  <section class="m-sec o-two">
+    <div>
+      <div class="card-h"><h2 class="sec-h">Implied vs realized</h2></div>
+      <p class="blurb">Implied volatility at each horizon next to how much the stock has actually moved over the same window. Options look rich when implied runs well above realized, cheap when below.</p>
+      <div class="card">
+        <div class="o-ivrv" id="ivrv"></div>
+        <div class="chart-wrap"><svg class="chart" id="rvChart"></svg><div class="tip" id="rvTip"></div></div>
+        <div class="lg" id="rvLegend"></div>
+        <div class="footnote" id="rvNote"></div>
+        <div id="emHist" class="o-emhist"></div>
+      </div>
+    </div>
+    <div>
+      <div class="card-h"><h2 class="sec-h">Put-call parity</h2></div>
+      <p class="blurb">A call minus a put at the same strike is a forward contract, so the chain reveals the forward price, and with it the carry (dividend yield, borrow) and, for European index options, the interest rate.</p>
+      <div class="card"><div class="sp-table o-table" id="parity"></div><div class="footnote" id="parityNote"></div></div>
+    </div>
+  </section>
+
+  <section class="m-sec" id="builder">
+    <div class="card-h"><h2 class="sec-h">Strategy builder</h2></div>
+    <p class="blurb">Combine calls, puts and stock, priced at today's mid quotes. The chart shows profit and loss at the first expiry and today; the grid shows how it changes as price and time move.</p>
+    <div class="card">
+      <div class="sp-presets"><span class="ctl-l">Presets</span><div class="chips small" id="sbPresets"></div></div>
+      <div class="o-ctl"><div><span class="ctl-l">Expiry for presets</span><select id="sbExp"></select></div>
+        <div class="o-add"><button class="linkbtn" data-add="call">+ Call</button><button class="linkbtn" data-add="put">+ Put</button><button class="linkbtn" data-add="stock">+ Stock</button><button class="linkbtn" id="sbClear">Clear</button>
+          <button class="linkbtn" id="sbSave">Save</button><button class="linkbtn" id="sbPin">Compare B</button><button class="linkbtn" id="sbExport">Export</button></div></div>
+      <div class="o-saved" id="sbSaved" hidden></div>
+      <div class="sp-table o-table o-legs" id="sbLegs"></div>
+      <div class="pf-tiles o-sbstats" id="sbStats"></div>
+      <div id="sbCompare" class="o-sbcmp" hidden></div>
+      <div class="chart-wrap"><svg class="chart tall" id="sbChart"></svg><div class="tip" id="sbTip"></div></div>
+      <div class="lg" id="sbLegend"></div>
+      <h3 class="o-h3">Profit and loss by price and date</h3>
+      <div class="o-heat" id="sbHeat"></div>
+      <div class="footnote" id="sbNote">Options are priced at mid; real fills cost part of the bid/ask spread, shown per leg. Values before expiry use Black-76 with each leg's own implied volatility held constant. Contracts are 100 shares. Chance of profit is risk-neutral (from option prices, not a forecast).</div>
+    </div>
+  </section>
+
+  <div class="footnote">Option chains and prices from Yahoo Finance (about 15 minutes delayed in the session); Treasury rates from FRED. Descriptive only, not advice.</div>
+</main>
+
+<script src="common.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

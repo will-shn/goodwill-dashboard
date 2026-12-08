@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard mock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f5f5f7; --card:rgba(255,255,255,.78); --card-solid:#fff; --line:rgba(0,0,0,.08);
+  --text:#1d1d1f; --text-2:#6e6e73; --text-3:#86868b;
+  --up:#1f9d55; --down:#e0362c; --accent:#0071e3; --chip:#e8e8ed; --chip-on:#1d1d1f; --chip-on-text:#fff;
+  --shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06);
+  --radius:20px;
+}
+[data-theme=dark]{
+  --bg:#000; --card:rgba(28,28,30,.82); --card-solid:#1c1c1e; --line:rgba(255,255,255,.08);
+  --text:#f5f5f7; --text-2:#a1a1a6; --text-3:#6e6e73;
+  --up:#30d158; --down:#ff453a; --accent:#0a84ff; --chip:#2c2c2e; --chip-on:#f5f5f7; --chip-on-text:#000;
+  --shadow:none;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"SF Pro Text",Inter,"Segoe UI Variable",system-ui,sans-serif;background:var(--bg);color:var(--text);
+  -webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1;transition:background .3s,color .3s}
+.wrap{max-width:1480px;margin:0 auto;padding:0 28px 40px}
+.top{position:sticky;top:0;z-index:5;backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+  background:color-mix(in srgb,var(--bg) 72%,transparent);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:20px;height:56px;padding-bottom:0}
+.brand{font-weight:600;font-size:17px;letter-spacing:-.01em}
+.brand span{color:var(--text-3);font-weight:500}
+.search{flex:1;max-width:420px;height:34px;border-radius:10px;background:var(--chip);border:0;padding:0 14px;color:var(--text);font:inherit;font-size:14px}
+.status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2);margin-left:auto}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--up)}
+.toggle{height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card-solid);color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.sample{font-size:11px;font-weight:500;color:#b25000;background:#fff4e5;padding:3px 8px;border-radius:999px}
+[data-theme=dark] .sample{background:#3a2a12;color:#ffb340}
+
+.strip{display:flex;gap:10px;overflow-x:auto;padding:18px 0 6px;scrollbar-width:none}
+.tick{flex:0 0 auto;min-width:148px;background:var(--card);border-radius:14px;padding:10px 14px;box-shadow:var(--shadow)}
+.tick .n{font-size:12px;color:var(--text-2);font-weight:500}
+.tick .v{font-size:15px;font-weight:600;margin-top:2px}
+.tick .c{font-size:12px;font-weight:500}
+
+.hero{display:flex;align-items:flex-end;justify-content:space-between;padding:26px 4px 18px}
+.hero h1{font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1.05}
+.hero .sub{font-size:15px;color:var(--text-2);margin-top:6px}
+.hero .sub b{font-weight:600}
+
+.grid{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr) minmax(300px,380px);gap:20px;align-items:start}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);padding:20px}
+.card h2{font-size:19px;font-weight:600;letter-spacing:-.01em}
+.card-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px}
+.muted{color:var(--text-2);font-size:13px}
+.up{color:var(--up)} .down{color:var(--down)}
+
+.alloc{display:flex;height:8px;border-radius:999px;overflow:hidden;gap:2px;margin:4px 0 14px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--text-2);margin-bottom:10px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+
+.row{display:flex;align-items:center;gap:12px;padding:11px 8px;border-radius:12px;cursor:pointer;transition:background .15s}
+.row:hover,.row.sel{background:var(--chip)}
+.logo{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;flex:0 0 auto}
+.row .t{font-weight:600;font-size:15px}
+.row .s{font-size:12px;color:var(--text-2)}
+.row .r{margin-left:auto;text-align:right}
+.row .val{font-weight:600;font-size:15px}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 7px;border-radius:7px;margin-top:3px}
+.pill.up{background:color-mix(in srgb,var(--up) 14%,transparent)} .pill.down{background:color-mix(in srgb,var(--down) 14%,transparent)}
+
+.seg{display:inline-flex;background:var(--chip);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--text-2);font:inherit;font-size:12px;font-weight:500;padding:5px 10px;border-radius:8px;cursor:pointer}
+.seg button.on{background:var(--card-solid);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+.price{font-size:34px;font-weight:700;letter-spacing:-.02em}
+.chart{width:100%;height:240px;display:block;margin-top:10px}
+
+.cal-day{font-size:12px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;margin:16px 0 6px}
+.cal-day:first-child{margin-top:0}
+.ev{display:grid;grid-template-columns:20px 52px minmax(0,1fr) 64px 64px 64px;align-items:center;gap:8px;padding:9px 6px;border-top:1px solid var(--line);font-size:14px}
+.ev .flag{font-size:11px;font-weight:700;color:var(--text-2)}
+.ev .time{color:var(--text-2);font-size:13px}
+.ev .name{font-weight:500}
+.ev .num{text-align:right;font-size:13px;color:var(--text-2)}
+.ev .num.hd{font-size:11px;font-weight:600;color:var(--text-3);text-transform:uppercase}
+.imp{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.imp.h{background:var(--down)} .imp.m{background:#ff9f0a}
+.next{background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:12px;padding:12px 14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center}
+.next b{font-weight:600}
+.next .cd{font-size:22px;font-weight:700;color:var(--accent);letter-spacing:-.02em}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chips button{border:0;background:var(--chip);color:var(--text);font:inherit;font-size:12px;font-weight:500;padding:6px 11px;border-radius:999px;cursor:pointer}
+.chips button.on{background:var(--chip-on);color:var(--chip-on-text)}
+.news{padding:13px 4px;border-top:1px solid var(--line)}
+.news:first-of-type{border-top:0}
+.news .meta{font-size:11px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;display:flex;gap:6px}
+.news .meta .reg{color:var(--accent)}
+.news h3{font-size:15px;font-weight:600;line-height:1.35;margin-top:4px;letter-spacing:-.005em}
+.news p{font-size:13px;color:var(--text-2);margin-top:4px;line-height:1.45}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;background:var(--chip);color:var(--text-2);margin-top:6px}
+.tag.mine{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.stack{display:flex;flex-direction:column;gap:20px}
+@media (max-width:1180px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.newscol{grid-column:1/-1}}
+@media (max-width:760px){.grid{grid-template-columns:1fr}.hero h1{font-size:34px}.ev{grid-template-columns:20px 44px minmax(0,1fr) 56px}.ev .c4,.ev .c5{display:none}}
+</style>
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  <div class="brand">Markets <span>/ Personal</span></div>
+  <input class="search" placeholder="Search tickers, ETFs, news">
+  <div class="status"><span class="sample">Mock · sample data</span><span class="dot"></span>TSX open · closes 4:00 PM ET</div>
+  <button class="toggle" id="themeBtn">Dark mode</button>
+</div></header>
+
+<main class="wrap">
+  <div class="strip" id="strip"></div>
+
+  <section class="hero">
+    <div>
+      <div class="muted" style="font-weight:500">Total portfolio value</div>
+      <h1>$3,387.66 <span style="font-size:20px;color:var(--text-3);font-weight:600">CAD</span></h1>
+      <div class="sub"><b class="up">+$13.48 (+0.40%)</b> today &nbsp;·&nbsp; 8 holdings &nbsp;·&nbsp; USD at 1.40</div>
+    </div>
+    <div class="seg" id="range"><button>1D</button><button>1W</button><button class="on">1M</button><button>YTD</button><button>1Y</button><button>All</button></div>
+  </section>
+
+  <div class="grid">
+    <section class="card" id="holdings">
+      <div class="card-h"><h2>Holdings</h2><div class="seg"><button class="on">Value</button><button>Day</button><button>Weight</button></div></div>
+      <div class="alloc" id="alloc"></div>
+      <div class="legend" id="legend"></div>
+      <div id="rows"></div>
+    </section>
+
+    <div class="stack">
+      <section class="card" id="detail">
+        <div class="card-h">
+          <div><div class="muted" id="dName">iShares Core Equity ETF Portfolio · TSX</div>
+            <div style="display:flex;align-items:baseline;gap:10px;margin-top:4px"><span class="price" id="dPrice">$44.76</span><span class="pill up" id="dChg">+0.38%</span></div></div>
+          <div class="seg"><button>1D</button><button>5D</button><button class="on">1M</button><button>6M</button><button>1Y</button></div>
+        </div>
+        <svg class="chart" id="chart" viewBox="0 0 800 240" preserveAspectRatio="none"></svg>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px" class="muted">
+          <div>Position<br><b style="color:var(--text);font-size:15px">$2,346.44</b></div>
+          <div>Shares<br><b style="color:var(--text);font-size:15px">52.4228</b></div>
+          <div>Weight<br><b style="color:var(--text);font-size:15px">69.3%</b></div>
+          <div>52W range<br><b style="color:var(--text);font-size:15px">$36.10–45.20</b></div>
+        </div>
+      </section>
+
+      <section class="card" id="macro">
+        <div class="card-h"><h2>Economic calendar</h2>
+          <div class="seg"><button class="on">US + CA</button><button>US</button><button>Canada</button></div></div>
+        <div class="next"><div><div class="muted">Next high-impact release</div><b>US jobs report (NFP) + Canada LFS</b> · Fri Dec 4, 8:30 AM ET</div><div class="cd">18h 42m</div></div>
+        <div class="ev" style="border-top:0;padding-top:0"><span></span><span></span><span></span><span class="num hd">Actual</span><span class="num hd c4">Forecast</span><span class="num hd c5">Prior</span></div>
+        <div id="cal"></div>
+      </section>
+    </div>
+
+    <section class="card newscol" id="news">
+      <div class="card-h"><h2>News</h2><span class="muted">Updated 2 min ago</span></div>
+      <div class="chips" id="regions"></div>
+      <div id="newsList"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const fx=1.40;
+const H=[
+ {t:"XEQT",n:"iShares Core Equity Portfolio",q:"52.4228 shares",v:2346.44,d:8.91,p:0.38,c:"#1d1d1f",lg:"i"},
+ {t:"ZHY",n:"BMO High Yield US Corp Bond",q:"48.5437 shares",v:500.00,d:0.49,p:0.10,c:"#e1251b",lg:"M"},
+ {t:"L",n:"Loblaw Companies",q:"2 shares",v:141.98,d:-0.42,p:-0.29,c:"#f26722",lg:"L"},
+ {t:"ZEB",n:"BMO Equal Weight Banks",q:"1.3829 shares",v:98.01,d:-0.10,p:-0.10,c:"#e1251b",lg:"M"},
+ {t:"GOLD",n:"Physical gold",q:"0.0168721 oz",v:90.02,d:0.11,p:0.12,c:"#a8823c",lg:"Au"},
+ {t:"XHY",n:"iShares US High Yield Bond",q:"4.9909 shares",v:77.51,d:0.05,p:0.06,c:"#1d1d1f",lg:"i"},
+ {t:"MU",n:"Micron Technology CDR",q:"2.237 shares",v:74.40,d:4.09,p:5.82,c:"#5b6770",lg:"MU"},
+ {t:"LEU",n:"Centrus Energy · USD",q:"0.463 shares",v:42.36*fx,d:0.25*fx,p:0.59,c:"#2b7bb9",lg:"C"}
+];
+const allocColors=["#0071e3","#5e5ce6","#ff9f0a","#30b0c7","#c9a227","#bf5af2","#34c759","#ff375f"];
+const total=H.reduce((a,h)=>a+h.v,0);
+const fmt=(x,d=2)=>x.toLocaleString("en-CA",{minimumFractionDigits:d,maximumFractionDigits:d});
+
+document.getElementById("alloc").innerHTML=H.map((h,i)=>`<div style="flex:${h.v};background:${allocColors[i]}"></div>`).join("");
+document.getElementById("legend").innerHTML=[["Equity ETF",H[0].v],["High yield",H[1].v+H[5].v],["Stocks",H[2].v+H[3].v+H[6].v+H[7].v],["Gold",H[4].v]]
+  .map((x,i)=>`<span><i style="background:${["#0071e3","#5e5ce6","#34c759","#c9a227"][i]}"></i>${x[0]} ${fmt(x[1]/total*100,1)}%</span>`).join("");
+document.getElementById("rows").innerHTML=H.map((h,i)=>`
+ <div class="row ${i==0?"sel":""}" data-i="${i}">
+  <div class="logo" style="background:${h.c}">${h.lg}</div>
+  <div><div class="t">${h.t}</div><div class="s">${h.q}</div></div>
+  <div class="r"><div class="val">$${fmt(h.v)}</div><span class="pill ${h.d>=0?"up":"down"}">${h.d>=0?"+":"−"}${fmt(Math.abs(h.p))}%</span></div>
+ </div>`).join("");
+
+const S=[["S&P/TSX",35471.63,0.18],["S&P 500",7405.98,0.06],["Nasdaq",24773.02,0.34],["Dow",51156.87,-0.20],["USD/CAD",1.4012,-0.11],["CA 10Y",3.42,0.02,"%"],["US 10Y",5.01,0.03,"%"],["WTI",71.84,-0.62],["Gold",4012.5,0.12],["Bitcoin",118230,-1.85],["VIX",15.62,-2.10]];
+document.getElementById("strip").innerHTML=S.map(s=>`<div class="tick"><div class="n">${s[0]}</div><div class="v">${s[3]?fmt(s[1],2)+"%":fmt(s[1],s[1]<10?4:2)}</div><div class="c ${s[2]>=0?"up":"down"}">${s[2]>=0?"▲":"▼"} ${fmt(Math.abs(s[2]))}${s[3]?" bp":"%"}</div></div>`).join("");
+
+function chart(seed,up){
+  let r=seed,y=120,pts=[];for(let i=0;i<=60;i++){r=(r*9301+49297)%233280;y+= (r/233280-0.48)*10;y=Math.max(30,Math.min(210,y));pts.push([i*800/60,y]);}
+  if(up){const last=pts[pts.length-1][1];if(last>pts[0][1])pts=pts.map(p=>[p[0],240-p[1]]);}
+  const d=pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");
+  const col=up?"var(--up)":"var(--down)";
+  document.getElementById("chart").innerHTML=`<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${up?"#30d158":"#ff453a"}" stop-opacity=".22"/><stop offset="1" stop-color="${up?"#30d158":"#ff453a"}" stop-opacity="0"/></linearGradient></defs>
+  <line x1="0" x2="800" y1="${pts[0][1]}" y2="${pts[0][1]}" stroke="var(--text-3)" stroke-dasharray="3 5" stroke-width="1"/>
+  <path d="${d} L800 240 L0 240Z" fill="url(#g)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+}
+chart(7,true);
+document.querySelectorAll(".row").forEach(el=>el.onclick=()=>{
+  document.querySelectorAll(".row").forEach(r=>r.classList.remove("sel"));el.classList.add("sel");
+  const h=H[el.dataset.i];document.getElementById("dName").textContent=h.n;
+  document.getElementById("dChg").textContent=(h.p>=0?"+":"−")+fmt(Math.abs(h.p))+"%";
+  document.getElementById("dChg").className="pill "+(h.p>=0?"up":"down");chart(+el.dataset.i*13+5,h.p>=0);
+});
+
+const C=[
+ ["Fri Dec 4",[["US","8:30","Nonfarm payrolls (Nov)","h","—","—","—"],["US","8:30","Unemployment rate","h","—","—","—"],["CA","8:30","Labour Force Survey (Nov)","h","—","—","—"]]],
+ ["Tue Dec 8",[["CA","8:30","Merchandise trade (Oct)","m","—","—","—"]]],
+ ["Wed Dec 9",[["CA","9:45","Bank of Canada rate decision","h","—","—","—"]]],
+ ["Thu Dec 10",[["US","8:30","CPI (Nov)","h","—","—","—"],["US","8:30","Initial jobless claims","m","—","—","—"]]],
+ ["Mon Dec 14",[["CA","8:30","CPI (Nov)","h","—","—","—"]]],
+ ["Tue Dec 15",[["US","8:30","PPI (Nov)","h","—","—","—"]]],
+ ["Wed Dec 16",[["US","8:30","Retail sales (Nov)","h","—","—","—"]]]
+];
+document.getElementById("cal").innerHTML=C.map(([day,evs])=>`<div class="cal-day">${day}</div>`+evs.map(e=>`
+ <div class="ev"><span class="flag">${e[0]}</span><span class="time">${e[1]}</span><span class="name"><span class="imp ${e[3]}"></span>${e[2]}</span>
+ <span class="num">${e[4]}</span><span class="num c4">${e[5]}</span><span class="num c5">${e[6]}</span></div>`).join("")).join("");
+
+const R=["All","Canada","US","Europe","LATAM","China","Japan","Other","My holdings"];
+const N=[
+ ["Canada","Sample source","12m","Sample headline: Canadian banks lead TSX higher ahead of jobs data","Placeholder summary text showing how a one-line story preview will look in this column.","ZEB"],
+ ["US","Sample source","25m","Sample headline: Treasury yields steady before Friday payrolls report","Placeholder summary of a US macro story, two lines at most before it truncates.",""],
+ ["Europe","Sample source","41m","Sample headline: European stocks edge lower as autos weigh","Placeholder summary for a European markets story.",""],
+ ["US","Sample source","1h","Sample headline: Chipmakers swing as memory pricing outlook shifts","Placeholder summary of a semiconductor story that mentions a holding.","MU"],
+ ["China","Sample source","1h","Sample headline: Yuan steadies after central bank fixing","Placeholder summary for a China markets story.",""],
+ ["Japan","Sample source","2h","Sample headline: Nikkei closes higher, yen weakens past key level","Placeholder summary for a Japan markets story.",""],
+ ["LATAM","Sample source","3h","Sample headline: Brazil's real rallies on fiscal update","Placeholder summary for a Latin America story.",""],
+ ["Canada","Sample source","3h","Sample headline: Grocers report steady margins in quarterly update","Placeholder summary of a story about a grocer you hold.","L"],
+ ["Other","Sample source","4h","Sample headline: Oil slips as producers signal higher output","Placeholder summary for a commodities story.",""]
+];
+let reg="All";
+function renderNews(){
+  document.getElementById("regions").innerHTML=R.map(r=>`<button class="${r==reg?"on":""}">${r}</button>`).join("");
+  document.querySelectorAll("#regions button").forEach(b=>b.onclick=()=>{reg=b.textContent;renderNews();});
+  const list=N.filter(n=>reg=="All"||n[0]==reg||(reg=="My holdings"&&n[5]));
+  document.getElementById("newsList").innerHTML=list.map(n=>`<article class="news"><div class="meta"><span class="reg">${n[0]}</span><span>·</span><span>${n[1]}</span><span>·</span><span>${n[2]}</span></div>
+   <h3>${n[3]}</h3><p>${n[4]}</p>${n[5]?`<span class="tag mine">${n[5]}</span>`:""}</article>`).join("")||`<p class="muted" style="padding:12px 4px">No stories in this region yet.</p>`;
+}
+renderNews();
+
+const btn=document.getElementById("themeBtn");
+btn.onclick=()=>{const d=document.documentElement;const dark=d.dataset.theme=="light";d.dataset.theme=dark?"dark":"light";btn.textContent=dark?"Light mode":"Dark mode";};
+document.querySelectorAll(".seg").forEach(s=>s.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{s.querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");})));
+</script>
+</body>
+</html>

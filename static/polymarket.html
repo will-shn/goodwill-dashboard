@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polymarket Analyzer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<style>
+.pm-a-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:10px 0 18px}
+.pm-a-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pm-a-search{position:relative;width:280px}
+.pm-a-search input{width:100%;height:34px;border-radius:10px;background:var(--chip);border:0;padding:0 12px;color:var(--text);font:inherit;font-size:13px;outline:none}
+.pm-a-chart{width:100%;height:330px;display:block}
+.pm-a-leg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.pm-a-leg button{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:var(--chip);color:var(--text);font:inherit;font-size:12px;cursor:pointer;transition:opacity .15s}
+.pm-a-leg button.off{opacity:.38}
+.pm-a-leg i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.pm-a-tip{position:absolute;pointer-events:none;background:var(--card-solid);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.35);z-index:10;min-width:165px}
+.pm-a-tip[hidden]{display:none}
+.pm-a-tip-r{display:flex;justify-content:space-between;gap:12px;margin-top:3px}
+.pm-a-rules{font-size:13px;line-height:1.55;color:var(--text-2);white-space:pre-line;max-height:280px;overflow-y:auto}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html /polymarket.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span><span class="sep">·</span><span id="updated">Loading…</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <a class="back" href="/rates.html?view=polymarket">‹ Prediction markets</a>
+
+  <section class="pm-a-head">
+    <div style="min-width:0;flex:1">
+      <div class="q-sym"><span class="chip">Polymarket</span><span class="muted" id="pmEnd">—</span></div>
+      <h1 id="pmTitle">Loading…</h1>
+      <div class="price-line"><span class="price big" id="pmLead">—</span><span class="pill flat" id="pmLeadChg"></span><span class="muted" id="pmLeadLbl"></span></div>
+    </div>
+    <div class="pm-a-acts">
+      <div class="pm-a-search">
+        <input id="pmFind" placeholder="Switch Polymarket event…" autocomplete="off" spellcheck="false">
+        <div class="search-results" id="pmFindRes" hidden></div>
+      </div>
+      <button class="btn" id="pmPop" type="button">Pop out</button>
+      <a class="btn" id="pmExt" href="#" target="_blank" rel="noopener">Polymarket ↗</a>
+    </div>
+  </section>
+
+  <div class="error card" id="pmErr" hidden></div>
+
+  <div class="q-grid">
+    <div class="stack">
+      <section class="card">
+        <div class="card-h">
+          <h2>Implied probability</h2>
+          <div class="seg" id="pmRanges">
+            <button data-r="1D">1D</button>
+            <button data-r="1W">1W</button>
+            <button class="on" data-r="1M">1M</button>
+            <button data-r="ALL">All</button>
+          </div>
+        </div>
+        <div class="pm-a-leg" id="pmLeg"></div>
+        <div class="chart-wrap" style="position:relative">
+          <svg class="pm-a-chart" id="pmChart"></svg>
+          <div class="pm-a-tip" id="pmTip" hidden></div>
+        </div>
+        <div class="footnote">Live probability history from Polymarket CLOB. Click an outcome chip above to show or hide its curve.</div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>Outcomes</h2><span class="muted" id="pmOutCount"></span></div>
+        <div class="f-scroll"><table class="mk" id="pmTable"><thead><tr>
+          <th>Outcome</th><th class="num">Probability</th><th class="num">24h</th><th class="num">7d</th><th class="num">Implied odds</th><th class="num">Bid / Ask</th><th class="num">Volume</th>
+        </tr></thead><tbody id="pmTbody"></tbody></table></div>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-h"><h2>Market stats</h2></div>
+        <div class="kv" id="pmStats"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>Resolution rules</h2></div>
+        <div class="pm-a-rules" id="pmRules">—</div>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="common.js"></script>
+<script src="polymarket.js"></script>
+</body>
+</html>

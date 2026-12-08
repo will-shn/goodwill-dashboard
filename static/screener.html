@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screener</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-noexport="1">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero scr-hero">
+    <div>
+      <div class="muted" id="scrAsOf">Loading the market…</div>
+      <h1 id="scrTitle">Stock screener</h1>
+    </div>
+    <div class="scr-switches">
+      <div class="seg" id="asset"><button data-a="stocks" class="on">Stocks</button><button data-a="etfs">ETFs</button><button data-a="bonds">Bonds</button></div>
+      <div class="seg" id="bondKind" hidden><button data-b="ust" class="on">Treasuries</button><button data-b="bondetfs">Bond ETFs</button></div>
+      <div class="seg" id="mkt"><button data-m="us" class="on">US</button><button data-m="ca">Canada</button><button data-m="uk">UK</button><button data-m="eu">Europe</button><button data-m="jp">Japan</button><button data-m="cn">China &amp; HK</button></div>
+    </div>
+  </section>
+
+  <section class="card scr-card">
+    <div class="scr-bar">
+      <button class="toggle scr-preset" id="presetBtn">Screens ▾</button>
+      <input class="scr-q" id="scrQ" placeholder="Ticker or name" autocomplete="off" spellcheck="false">
+      <div class="scr-pills" id="pills"></div>
+      <button class="toggle" id="addFilter">+ Filter</button>
+      <button class="toggle ghost" id="resetBtn">Reset</button>
+    </div>
+    <div class="scr-sub">
+      <div class="scr-tabs" id="colsets"></div>
+      <div class="scr-right"><span class="muted" id="scrCount"></span><button class="toggle" id="csvBtn">Export CSV</button></div>
+    </div>
+    <div class="scr-scroll" id="scrScroll"><table class="fin scr" id="scrTable"></table></div>
+    <div class="scr-more" id="scrMore" hidden><button class="toggle" id="moreBtn">Show more</button></div>
+    <div class="footnote" id="scrNote"></div>
+  </section>
+
+  <section class="card pf-wide" id="ladderCard" hidden>
+    <div class="card-h">
+      <div><h2>Treasury Ladder Builder</h2><div class="muted">Combine US Treasuries by CUSIP to compute portfolio YTM, duration, DV01, and merged cash flows</div></div>
+      <div><button class="btn-sm" id="ladClear">Clear ladder</button></div>
+    </div>
+    <div class="pf-tiles" id="ladTiles"></div>
+    <div class="pf-sim-grid">
+      <div id="ladLegs" class="pf-tbl-wrap"></div>
+      <div id="ladFlows" class="pf-tbl-wrap"></div>
+    </div>
+  </section>
+  <div class="scr-pop card" id="pop" hidden></div>
+</main>
+<script src="common.js"></script>
+<script src="screener.js"></script>
+</body>
+</html>

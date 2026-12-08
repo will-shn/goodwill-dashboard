@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Financials</title>
+<!-- Financials & DCF moved onto the Quote page as tabs: send old links there -->
+<script>
+  const s = new URLSearchParams(location.search).get("s");
+  location.replace(s ? "/quote.html?s=" + encodeURIComponent(s) + "#financials" : "/equities.html");
+</script>
+</head>
+<body></body>
+</html>

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equities</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span><span class="sep">·</span><span id="updated">Loading…</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <div class="strip" id="strip"></div>
+
+  <section class="hero eq-hero">
+    <div>
+      <div class="muted strong">Equities</div>
+      <h1 id="eqTitle">Watchlist</h1>
+      <div class="sub" id="breadth">—</div>
+      <nav class="subnav" id="eqSubnav">
+        <a class="on" data-view="watchlist" href="/equities.html">Watchlist &amp; News</a>
+        <a data-view="market" href="/equities.html?view=market">Heatmap &amp; Movers</a>
+        <a data-view="earnings" href="/equities.html?view=earnings">Earnings</a>
+        <a data-view="superinvestors" href="/equities.html?view=superinvestors">Superinvestors (13F)</a>
+      </nav>
+    </div>
+  </section>
+
+  <div class="grid" id="eqWatchView">
+    <section class="card" id="watch">
+      <div class="card-h"><h2>Watchlist</h2>
+        <div class="seg" id="wSort"><button class="on" data-s="list">My order</button><button data-s="chg">Movers</button></div></div>
+      <div class="w-add">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <input id="wAdd" placeholder="Add a ticker, index, FX pair or crypto" autocomplete="off" spellcheck="false">
+        <div class="search-results" id="wResults" hidden></div>
+      </div>
+      <div id="wRows" data-qwarm><div class="empty">Loading…</div></div>
+      <div class="footnote">Click a row to chart it, double-click for the full quote page. <button class="linkbtn" id="wReset" hidden>Reset to my holdings</button></div>
+    </section>
+
+    <div class="stack">
+      <section class="card" id="detail">
+        <div class="card-h top-align">
+          <div><div class="muted"><span id="dName">—</span> <a class="more" id="dLink" href="#">Full details ›</a> <a class="more" id="dDcf" href="#" hidden>Financials ›</a></div>
+            <div class="price-line"><span class="price" id="dPrice">—</span><span class="pill" id="dChg"></span></div></div>
+          <div class="seg" id="ranges"><button data-r="1D">1D</button><button data-r="5D">5D</button><button class="on" data-r="1M">1M</button><button data-r="6M">6M</button><button data-r="YTD">YTD</button><button data-r="1Y">1Y</button><button data-r="5Y">5Y</button></div>
+        </div>
+        <div class="chart-wrap"><svg class="chart" id="chart" preserveAspectRatio="none"></svg><div class="tip" id="tip"></div></div>
+        <div class="stats" id="dStats"></div>
+      </section>
+
+      <section class="card" id="macro">
+        <div class="card-h"><h2>Economic calendar</h2></div>
+        <div class="chips small cal-regions" id="ctry"></div>
+        <div class="next" id="next"></div>
+        <div class="ev head"><span></span><span></span><span></span><span class="num">Actual</span><span class="num fcst">Fcst</span><span class="num">Prev.</span></div>
+        <div id="cal"></div>
+        <div class="footnote" id="calNote"></div>
+      </section>
+    </div>
+
+    <section class="card newscol" id="news">
+      <div class="card-h"><h2>News</h2><span class="muted" id="newsUpdated"></span></div>
+      <div class="chips" id="regions"></div>
+      <div id="newsList"></div>
+    </section>
+  </div>
+
+  <section class="m-sec hm-sec" id="eqMarketView" hidden>
+    <div class="card">
+      <div class="card-h top-align"><div><h2>Market heatmap</h2><div class="muted" id="hmAsOf">Loading…</div></div>
+        <div class="hm-ctl"><div class="seg" id="hmMarketSeg"><button data-v="us">US</button><button data-v="ca">Canada</button></div>
+          <div class="seg" id="hmMetricSeg"><button data-v="chg">Today</button><button data-v="y1">52 weeks</button><button data-v="fh">From 52W high</button></div>
+          <div class="seg" id="hmSizeSeg"><button data-v="100">Top 100</button><button data-v="300">300</button><button data-v="600">600</button></div></div></div>
+      <div class="hm" id="hmMap"></div>
+      <div class="hm-legend" id="hmLegend"></div>
+      <div class="footnote">Largest companies by market cap, grouped by sector; box size is market cap. Click a box for its quote page.</div>
+    </div>
+    <div class="hm-side">
+      <div class="card">
+        <div class="card-h"><h2>Market movers</h2></div>
+        <div class="seg mv-seg" id="mvSeg"><button data-v="gainers" class="on">Gainers</button><button data-v="losers">Losers</button><button data-v="active">Most active</button><button data-v="unusual">Unusual volume</button><button data-v="highs">Near highs</button></div>
+        <div id="mvList"><div class="empty">Loading…</div></div>
+        <div class="footnote">Companies worth at least $2B (US) or $500M (Canada).</div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Sectors today</h2></div>
+        <div id="breadthBar"></div>
+        <div id="secPerf"></div>
+        <div class="footnote">Market-cap-weighted change of each sector.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="m-sec" id="eq13fView" hidden>
+    <div class="f13-grid">
+      <div class="f13-side">
+        <section class="card">
+          <div class="card-h"><h2>Tracked funds</h2><span class="muted" id="f13Count"></span></div>
+          <div class="w-add" style="position:relative">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <input id="f13Search" placeholder="Add 13F filer by name (e.g. Bridgewater)" autocomplete="off" spellcheck="false">
+            <div class="search-results" id="f13SearchRes" hidden></div>
+          </div>
+          <div class="f13-funds" id="f13Funds"><div class="empty">Loading funds…</div></div>
+          <div class="footnote">SEC Form 13F-HR filings (up to 45 days after quarter-end).</div>
+        </section>
+
+        <section class="card" style="margin-top:16px">
+          <div class="card-h"><h2>Your overlap</h2><span class="muted" id="f13OverlapNote"></span></div>
+          <div id="f13Overlap"><div class="empty">Loading…</div></div>
+          <div class="footnote">Tracked superinvestors holding stocks in your portfolio or watchlist.</div>
+        </section>
+      </div>
+
+      <section class="card f13-main">
+        <div class="card-h top-align">
+          <div>
+            <h2 id="f13FundTitle">Select a fund</h2>
+            <div class="muted" id="f13FundMeta">—</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <input class="in-sm" id="f13HoldSearch" placeholder="Search holdings (ticker, name, CUSIP)…" autocomplete="off" spellcheck="false" style="width:220px">
+            <div class="seg" id="f13Filter">
+              <button class="on" data-s="all">All</button>
+              <button data-s="new">New</button>
+              <button data-s="added">Added</button>
+              <button data-s="trimmed">Trimmed</button>
+              <button data-s="exited">Exited</button>
+            </div>
+          </div>
+        </div>
+        <div id="f13Options" class="muted" style="font-size:12px;margin-bottom:8px" hidden></div>
+        <div class="f-scroll" id="f13TableWrap"><div class="empty">Select a fund on the left to inspect its latest 13F holdings.</div></div>
+      </section>
+    </div>
+  </section>
+
+  <section class="m-sec" id="eqEarnView" hidden>
+    <div class="eh-tiles" id="ehTiles"></div>
+    <section class="card">
+      <div class="card-h">
+        <div><h2>Upcoming reports</h2><div class="muted" id="ehAsOf">Loading…</div></div>
+        <div class="eh-ctl">
+          <div class="seg" id="ehWho"><button data-w="all">All</button><button data-w="mine">Yours</button></div>
+          <div class="seg" id="ehWin"><button data-d="14">2 weeks</button><button data-d="42">6 weeks</button></div>
+          <button class="btn" id="ehIcs" title="Download your stocks' and watchlist names' report dates as calendar events (.ics)">Add yours to calendar</button>
+        </div>
+      </div>
+      <div class="f-scroll"><table class="mk eh-t" id="ehTable">
+        <thead><tr><th class="nosort">Company</th><th class="nosort">Reports</th><th class="nosort num">EPS est.</th>
+          <th class="nosort" title="Reports where EPS beat the consensus, of the last 8">Beat record</th>
+          <th class="nosort num" title="Average size of the next-session move after the last 8 reports">Usual move</th>
+          <th class="nosort num" title="The move the options market prices for this report (US listings)">Options price</th>
+          <th class="nosort" title="Next-session move after each of the last 8 reports, oldest first; outlined bars: EPS missed">Last 8 reactions</th>
+          <th class="nosort num" title="Average continuation over the 4 sessions after the reaction day">Drift</th></tr></thead>
+        <tbody id="ehRows"><tr><td colspan="8"><div class="empty">Loading the calendar… (the first time takes ~15 s: it looks up every name)</div></td></tr></tbody>
+      </table></div>
+      <div class="footnote">Your stocks, your watchlist and ~55 large US and Canadian companies, from Yahoo Finance.
+        <b>Usual move</b>: the average next-session move after the last 8 reports. <b>Options price</b>: the expected move
+        (either way) for the report itself, from the at-the-money implied volatility of the expiries either side of it
+        (or the straddle, for this week's); shown within 3 weeks of the report, US listings only. <b>Drift</b>: whether
+        moves kept going (+) or faded (−) over the following 4 sessions. Click a row for the full quote.</div>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <div class="card-h">
+        <div><h2>Just reported</h2><div class="muted">The last 10 days: your names and US companies worth $20B+</div></div>
+        <div class="seg" id="ehRWho"><button data-w="all">All</button><button data-w="mine">Yours</button></div>
+      </div>
+      <div class="f-scroll"><table class="mk eh-t" id="ehRecentT">
+        <thead><tr><th class="nosort">Company</th><th class="nosort">Reported</th><th class="nosort num">EPS</th>
+          <th class="nosort">Result</th><th class="nosort num">Reaction</th></tr></thead>
+        <tbody id="ehRecent"><tr><td colspan="5"><div class="empty">Loading…</div></td></tr></tbody>
+      </table></div>
+    </section>
+  </section>
+</main>
+<script src="common.js"></script>
+<script src="equities.js"></script>
+<script src="mkt.js"></script>
+<script src="thirteenf.js"></script>
+<script src="earnhub.js"></script>
+</body>
+</html>

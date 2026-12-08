@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoodWill</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
+  #appFrame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+</style>
+</head>
+<body>
+<iframe id="appFrame" title="Markets Dashboard" allow="autoplay; clipboard-write; fullscreen"></iframe>
+
+<div class="bp-bar" id="briefPlayer" hidden>
+  <div class="bp-top">
+    <div class="bp-info">
+      <span class="chat-orb sm"></span>
+      <div class="bp-txt">
+        <b id="bpTitle">Morning Market Brief</b>
+        <span id="bpTime">0:00 / 0:00</span>
+      </div>
+    </div>
+    <div class="bp-ctrls">
+      <button type="button" class="bp-btn" id="bpRew" title="Rewind 10s">↺10</button>
+      <button type="button" class="bp-play" id="bpPlay" title="Play / Pause">▶</button>
+      <button type="button" class="bp-btn" id="bpFwd" title="Forward 10s">10↻</button>
+      <button type="button" class="bp-btn" id="bpRate" title="Playback speed">1×</button>
+      <button type="button" class="bp-btn bp-x" id="bpClose" title="Close player">✕</button>
+    </div>
+  </div>
+  <div class="bp-prog" id="bpProg"><i id="bpFill"></i></div>
+</div>
+
+<script>
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const theme = localStorage.getItem("theme") || "dark";
+  document.documentElement.dataset.theme = theme;
+
+  // ---------- Zero-cut persistent BriefPlayer (lives in outer shell, never unloads!)
+  const SPEEDS = [1, 1.25, 1.5];
+  const listeners = new Set();
+  const ST = {key: null, title: "Morning Market Brief", time: 0, duration: 0, playing: false, rate: 1, loading: false, visible: false};
+  let audio = null;
+
+  const fmtT = s => {
+    if (!isFinite(s) || s < 0) return "0:00";
+    const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+    return `${m}:${String(sec).padStart(2, "0")}`;
+  };
+
+  function notify() {
+    const bar = $("briefPlayer");
+    $("bpTitle").textContent = ST.title || "Morning Market Brief";
+    $("bpTime").textContent = ST.loading ? "Generating voice…" : `${fmtT(ST.time)} / ${fmtT(ST.duration)}`;
+    const pb = $("bpPlay");
+    pb.textContent = ST.loading ? "…" : (ST.playing ? "⏸" : "▶");
+    pb.classList.toggle("playing", ST.playing);
+    pb.disabled = ST.loading;
+    $("bpRate").textContent = ST.rate + "×";
+    const pctDone = ST.duration > 0 ? Math.min(100, (ST.time / ST.duration) * 100) : 0;
+    $("bpFill").style.width = pctDone.toFixed(1) + "%";
+    if (ST.visible) {
+      if (bar.hidden) { bar.hidden = false; requestAnimationFrame(() => bar.classList.add("show")); }
+    } else {
+      bar.classList.remove("show");
+      setTimeout(() => { if (!ST.visible) bar.hidden = true; }, REDUCED ? 0 : 240);
+    }
+    for (const fn of [...listeners]) {
+      try { fn({...ST}); } catch { listeners.delete(fn); }
+    }
+  }
+
+  function attachAudio(url) {
+    if (audio) { audio.pause(); audio.src = ""; }
+    const au = new Audio(url);
+    au.preload = "auto";
+    au.playbackRate = ST.rate;
+    audio = au;
+    au.addEventListener("loadedmetadata", () => {
+      ST.duration = isFinite(au.duration) ? au.duration : 0;
+      notify();
+    });
+    au.addEventListener("timeupdate", () => {
+      ST.time = au.currentTime || 0;
+      if (isFinite(au.duration)) ST.duration = au.duration;
+      notify();
+    });
+    au.addEventListener("play", () => { ST.playing = true; notify(); });
+    au.addEventListener("pause", () => { ST.playing = false; notify(); });
+    au.addEventListener("ended", () => { ST.playing = false; ST.time = ST.duration; notify(); });
+    au.addEventListener("error", () => { ST.playing = false; ST.loading = false; notify(); });
+    au.play().catch(() => { ST.playing = false; notify(); });
+  }
+
+  async function start({key, title, script, voice = "Kore", rate = null}) {
+    if (rate != null) ST.rate = rate;
+    if (ST.key === key && audio && audio.src) {
+      ST.visible = true;
+      if (audio.ended) audio.currentTime = 0;
+      if (audio.paused) audio.play().catch(() => {});
+      else audio.pause();
+      notify();
+      return;
+    }
+    ST.key = key;
+    ST.title = title || "Morning Market Brief";
+    ST.visible = true;
+    ST.loading = true;
+    ST.playing = false;
+    ST.time = 0;
+    ST.duration = 0;
+    notify();
+
+    const res = await fetch("/api/chat/tts", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text: script, voice, cacheKey: key}),
+    });
+    if (!res.ok) {
+      ST.loading = false;
+      notify();
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `TTS HTTP ${res.status}`);
+    }
+    ST.loading = false;
+    attachAudio(`/api/chat/tts/cached/${encodeURIComponent(key)}`);
+    notify();
+  }
+
+  function toggle() {
+    if (!audio) return;
+    if (audio.ended) audio.currentTime = 0;
+    if (audio.paused) audio.play().catch(() => {});
+    else audio.pause();
+  }
+
+  function seek(delta) {
+    if (!audio) return;
+    audio.currentTime = Math.max(0, Math.min(isFinite(audio.duration) ? audio.duration : 9999, (audio.currentTime || 0) + delta));
+    ST.time = audio.currentTime;
+    notify();
+  }
+
+  function seekTo(ratio) {
+    if (!audio || !isFinite(audio.duration) || !audio.duration) return;
+    audio.currentTime = Math.max(0, Math.min(1, ratio)) * audio.duration;
+    ST.time = audio.currentTime;
+    notify();
+  }
+
+  function setRate(r) {
+    ST.rate = r;
+    if (audio) audio.playbackRate = r;
+    notify();
+  }
+
+  function close() {
+    if (audio) { audio.pause(); audio.src = ""; audio = null; }
+    ST.playing = false; ST.loading = false; ST.visible = false; ST.key = null; ST.time = 0; ST.duration = 0;
+    notify();
+  }
+
+  $("bpPlay").onclick = toggle;
+  $("bpRew").onclick = () => seek(-10);
+  $("bpFwd").onclick = () => seek(10);
+  $("bpRate").onclick = () => setRate(SPEEDS[(SPEEDS.indexOf(ST.rate) + 1) % SPEEDS.length]);
+  $("bpClose").onclick = close;
+  $("bpProg").onclick = e => {
+    const r = $("bpProg").getBoundingClientRect();
+    seekTo((e.clientX - r.left) / r.width);
+  };
+
+  window.BriefPlayer = {
+    start, toggle, seek, seekTo, setRate, close,
+    state: () => ({...ST}),
+    subscribe: fn => { listeners.add(fn); fn({...ST}); return () => listeners.delete(fn); },
+  };
+
+  // ---------- Inner iframe routing, title sync & theme sync
+  const frame = $("appFrame");
+  let themeObs = null;
+
+  function initialInnerUrl() {
+    const h = (location.hash || "").slice(1);
+    if (h && h.startsWith("/") && !h.startsWith("//") && !h.startsWith("/app.html")) return h;
+    return "/index.html";
+  }
+
+  frame.addEventListener("load", () => {
+    try {
+      const win = frame.contentWindow, doc = frame.contentDocument;
+      if (!win || !doc) return;
+      const t = (doc.title || "").trim();
+      document.title = !t || t === "GoodWill" ? "GoodWill" : `${t} · GoodWill`;
+      const syncTheme = () => {
+        const t = doc.documentElement?.dataset?.theme || localStorage.getItem("theme") || "dark";
+        document.documentElement.dataset.theme = t;
+      };
+      syncTheme();
+      if (themeObs) themeObs.disconnect();
+      themeObs = new MutationObserver(syncTheme);
+      themeObs.observe(doc.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+
+      const loc = win.location;
+      const inner = (loc.pathname === "/" ? "/index.html" : loc.pathname) + loc.search + loc.hash;
+      if (!inner.startsWith("/app.html")) history.replaceState(null, "", "/app.html#" + inner);
+    } catch {}
+  });
+
+  // Bridge native frameless desktop window controls (if running in desktop.py)
+  window.GoodWillShell = {
+    available: () => !!(window.pywebview && window.pywebview.api),
+    minimize: () => window.pywebview?.api?.minimize?.(),
+    toggleMaximize: () => window.pywebview?.api?.toggle_maximize?.(),
+    startDrag: () => window.pywebview?.api?.start_drag?.(),
+    close: () => window.pywebview?.api?.close?.(),
+  };
+
+  // Kick off simultaneous background prewarm for all tabs whenever the app opens
+  fetch("/api/prewarm", {method: "POST"}).catch(() => {});
+
+  frame.src = initialInnerUrl();
+})();
+</script>
+</body>
+</html>

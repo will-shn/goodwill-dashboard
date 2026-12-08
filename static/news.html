@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>News</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="news">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero">
+    <div class="muted" id="nUpdated">Loading headlines…</div>
+    <h1>News</h1>
+    <p class="m-lede">Business and markets headlines from the last two days. Filter by country or region and by asset class, commodity, sector or corporate event.</p>
+  </section>
+
+  <div class="n-grid">
+    <aside class="card n-filters" id="nFilters">
+      <div class="n-search">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="nQ" placeholder="Keyword, e.g. tariffs, Nvidia" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="n-sec"><div class="n-lbl">Time</div>
+        <div class="seg" id="nHours"><button data-h="6">6 h</button><button data-h="24">24 h</button><button data-h="48">2 days</button></div></div>
+      <div class="n-sec"><div class="n-lbl">Region and country <button class="linkbtn" id="nGeoClear" hidden>Clear</button></div>
+        <div id="nGeo"></div></div>
+      <div class="n-sec"><div class="n-lbl">Topic <button class="linkbtn" id="nTopClear" hidden>Clear</button></div>
+        <div id="nTopics"></div></div>
+    </aside>
+
+    <section class="card n-main">
+      <div class="card-h"><div><h2 id="nTitle">All headlines</h2><div class="muted" id="nCount"></div></div>
+        <div class="n-active" id="nActive"></div></div>
+      <div id="nList"><div class="empty">Loading…</div></div>
+      <div class="footnote">Headlines from Google News searches by country, region and topic. Tags come from what each search was for and what the headline mentions, so a story can carry several. Choosing both a place and a topic also runs a combined search for that pair.</div>
+    </section>
+  </div>
+</main>
+<script src="common.js"></script>
+<script src="news.js"></script>
+</body>
+</html>

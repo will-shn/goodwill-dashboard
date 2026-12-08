@@ -1,0 +1,427 @@
+"""Frameless native WebView2 desktop shell for GoodWill.
+
+Features:
+- Native Win11 rounded corners, Aero Snap, persistent localStorage.
+- System tray icon (WinForms NotifyIcon via pythonnet); X hides to tray, Quit exits cleanly.
+- --tray flag starts hidden in the tray (used by Windows Startup).
+- Single-instance IPC: launching again brings the existing window to front.
+- Windows notifications (polls /api/notifications every 15s; click opens the target page).
+- Pop-out windows via JsApi.pop_out(url, kind, title) with remembered size/position per kind.
+"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import requests
+import webview
+
+ROOT = Path(__file__).parent
+ICON_PATH = ROOT / "static" / "app.ico"
+STORAGE_DIR = Path(os.environ.get("LOCALAPPDATA", str(ROOT))) / "MarketsDashboard" / "webview2"
+BOUNDS_FILE = STORAGE_DIR / "popout_bounds.json"
+IPC_PORT = 47891
+
+WM_SETICON = 0x0080
+ICON_SMALL = 0
+ICON_BIG = 1
+IMAGE_ICON = 1
+LR_LOADFROMFILE = 0x0010
+LR_DEFAULTSIZE = 0x0040
+WM_NCLBUTTONDOWN = 0x00A1
+HTCAPTION = 2
+SW_MAXIMIZE = 3
+SW_RESTORE = 9
+DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+DWMWA_WINDOW_CORNER_PREFERENCE = 33
+DWMWCP_ROUND = 2
+
+
+def _port_open(host: str = "127.0.0.1", port: int = 8000) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=0.3):
+            return True
+    except OSError:
+        return False
+
+
+def _signal_existing() -> bool:
+    """If another desktop.py is listening on IPC_PORT, tell it to show its window and return True."""
+    try:
+        with socket.create_connection(("127.0.0.1", IPC_PORT), timeout=0.4) as s:
+            s.sendall(b"SHOW")
+            return True
+    except OSError:
+        return False
+
+
+def _get_hwnd(win) -> int:
+    try:
+        if getattr(win, "native", None) is not None:
+            return int(win.native.Handle.ToInt64())
+    except Exception:
+        pass
+    try:
+        return int(ctypes.windll.user32.FindWindowW(None, "GoodWill"))
+    except Exception:
+        return 0
+
+
+def _on_ui(win, fn) -> None:
+    try:
+        native = getattr(win, "native", None)
+        if native is not None and getattr(native, "InvokeRequired", False):
+            from System import Action
+            native.Invoke(Action(fn))
+            return
+    except Exception:
+        pass
+    fn()
+
+
+def _style_window(win) -> None:
+    hwnd = _get_hwnd(win)
+    if not hwnd:
+        return
+    try:
+        dwm = ctypes.windll.dwmapi
+        dark = ctypes.c_int(1)
+        dwm.DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ctypes.byref(dark), ctypes.sizeof(dark))
+        corner = ctypes.c_int(DWMWCP_ROUND)
+        dwm.DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(corner), ctypes.sizeof(corner))
+    except Exception:
+        pass
+
+    try:
+        if ICON_PATH.is_file():
+            user32 = ctypes.windll.user32
+            hicon = user32.LoadImageW(0, str(ICON_PATH), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
+            if hicon:
+                user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon)
+                user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon)
+            if getattr(win, "native", None) is not None:
+                from System.Drawing import Icon
+                win.native.Icon = Icon(str(ICON_PATH))
+    except Exception:
+        pass
+
+    try:
+        dll = Path(os.environ.get("LOCALAPPDATA", "")) / "MarketsDashboard" / "AppId.dll"
+        if dll.is_file():
+            import clr
+            clr.AddReference(str(dll))
+            import AppId  # type: ignore
+            from System import IntPtr
+            relaunch = (
+                f'"{os.environ.get("WINDIR", r"C:\Windows")}\\System32\\conhost.exe" '
+                f'--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{ROOT / "launch.ps1"}"'
+            )
+            AppId.SetForWindow(IntPtr(hwnd), "GoodWill.Dashboard", relaunch, f"{ICON_PATH},0", "GoodWill")
+    except Exception:
+        pass
+
+
+def _load_bounds() -> dict:
+    try:
+        return json.loads(BOUNDS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_bounds(kind: str, win) -> None:
+    try:
+        b = _load_bounds()
+        b[kind] = {"x": int(win.x), "y": int(win.y), "width": int(win.width), "height": int(win.height)}
+        STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+        BOUNDS_FILE.write_text(json.dumps(b, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+class JsApi:
+    def __init__(self, is_popout: bool = False, kind: str = "main") -> None:
+        self._win = None
+        self._is_popout = is_popout
+        self._kind = kind
+
+    def attach(self, win) -> None:
+        self._win = win
+
+    def minimize(self) -> None:
+        if self._win:
+            _on_ui(self._win, self._win.minimize)
+
+    def toggle_maximize(self) -> dict[str, bool]:
+        if not self._win:
+            return {"maximized": False}
+        state = {"maximized": False}
+
+        def _toggle():
+            hwnd = _get_hwnd(self._win)
+            if not hwnd:
+                return
+            user32 = ctypes.windll.user32
+            if user32.IsZoomed(hwnd):
+                user32.ShowWindow(hwnd, SW_RESTORE)
+                state["maximized"] = False
+            else:
+                user32.ShowWindow(hwnd, SW_MAXIMIZE)
+                state["maximized"] = True
+
+        _on_ui(self._win, _toggle)
+        return state
+
+    def start_drag(self) -> None:
+        if not self._win:
+            return
+
+        def _drag():
+            hwnd = _get_hwnd(self._win)
+            if not hwnd:
+                return
+            user32 = ctypes.windll.user32
+            user32.ReleaseCapture()
+            user32.SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0)
+
+        _on_ui(self._win, _drag)
+
+    def close(self) -> None:
+        if not self._win:
+            return
+        if self._is_popout:
+            _save_bounds(self._kind, self._win)
+            _on_ui(self._win, self._win.destroy)
+        else:
+            _on_ui(self._win, self._win.hide)
+
+    def pop_out(self, url: str, kind: str = "chart", title: str = "GoodWill") -> None:
+        if url.startswith("/"):
+            url = f"http://127.0.0.1:8000{url}"
+        b = _load_bounds().get(kind) or {}
+        pop_api = JsApi(is_popout=True, kind=kind)
+        pop_win = webview.create_window(
+            title=title or "GoodWill",
+            url=url,
+            js_api=pop_api,
+            width=int(b.get("width", 1040)),
+            height=int(b.get("height", 680)),
+            x=b.get("x"),
+            y=b.get("y"),
+            min_size=(540, 420),
+            resizable=True,
+            frameless=True,
+            easy_drag=False,
+            background_color="#0b0c0e",
+        )
+        pop_api.attach(pop_win)
+        pop_win.events.shown += lambda: _on_ui(pop_win, lambda: _style_window(pop_win))
+
+
+class TrayController:
+    def __init__(self, win, managed_server) -> None:
+        self.win = win
+        self.managed_server = managed_server
+        self.icon = None
+        self.pause_item = None
+        self.last_url = "/"
+        self._stop = threading.Event()
+
+    def show_window(self, url: str | None = None) -> None:
+        def _do():
+            try:
+                self.win.show()
+                self.win.restore()
+                hwnd = _get_hwnd(self.win)
+                if hwnd:
+                    ctypes.windll.user32.SetForegroundWindow(hwnd)
+                if url:
+                    full = f"http://127.0.0.1:8000{url}" if url.startswith("/") else url
+                    self.win.load_url(full)
+            except Exception:
+                pass
+        _on_ui(self.win, _do)
+
+    def quit_app(self) -> None:
+        self._stop.set()
+        try:
+            if self.icon is not None:
+                self.icon.Visible = False
+                self.icon.Dispose()
+        except Exception:
+            pass
+        for w in list(webview.windows):
+            try:
+                _on_ui(w, w.destroy)
+            except Exception:
+                pass
+        if self.managed_server is not None:
+            try:
+                self.managed_server.terminate()
+                self.managed_server.wait(timeout=3)
+            except Exception:
+                try:
+                    self.managed_server.kill()
+                except Exception:
+                    pass
+
+    def _toggle_pause(self, sender=None, args=None) -> None:
+        try:
+            r = requests.post("http://127.0.0.1:8000/api/notifications/pause", timeout=3)
+            if r.ok and self.pause_item is not None:
+                self.pause_item.Checked = bool(r.json().get("paused"))
+        except Exception:
+            pass
+
+    def start(self) -> None:
+        def _setup():
+            try:
+                from System.Drawing import Icon
+                from System.Windows.Forms import ContextMenuStrip, NotifyIcon, ToolStripMenuItem, ToolStripSeparator, ToolTipIcon
+
+                ni = NotifyIcon()
+                ni.Text = "GoodWill — Markets Dashboard"
+                if ICON_PATH.is_file():
+                    ni.Icon = Icon(str(ICON_PATH))
+                menu = ContextMenuStrip()
+
+                def add_item(label, cb, bold=False):
+                    it = ToolStripMenuItem(label)
+                    if bold:
+                        from System.Drawing import Font, FontStyle
+                        it.Font = Font(it.Font, FontStyle.Bold)
+                    it.Click += lambda s, e: cb()
+                    menu.Items.Add(it)
+                    return it
+
+                add_item("Open GoodWill", lambda: self.show_window(), bold=True)
+                menu.Items.Add(ToolStripSeparator())
+                add_item("Home", lambda: self.show_window("/app.html"))
+                add_item("Portfolio", lambda: self.show_window("/app.html#/portfolio.html"))
+                add_item("Equities", lambda: self.show_window("/app.html#/equities.html"))
+                add_item("Workspace", lambda: self.show_window("/app.html#/workspace.html"))
+                menu.Items.Add(ToolStripSeparator())
+                self.pause_item = add_item("Pause alerts", self._toggle_pause)
+                add_item("Quit", self.quit_app)
+
+                ni.ContextMenuStrip = menu
+                ni.DoubleClick += lambda s, e: self.show_window()
+                ni.BalloonTipClicked += lambda s, e: self.show_window(self.last_url)
+                ni.Visible = True
+                self.icon = ni
+                self._ToolTipIcon = ToolTipIcon
+            except Exception:
+                pass
+
+        _on_ui(self.win, _setup)
+        threading.Thread(target=self._poll_notifications, daemon=True, name="tray-notifs").start()
+        threading.Thread(target=self._ipc_server, daemon=True, name="tray-ipc").start()
+
+    def _ipc_server(self) -> None:
+        try:
+            srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            srv.bind(("127.0.0.1", IPC_PORT))
+            srv.listen(4)
+            srv.settimeout(1.0)
+            while not self._stop.is_set():
+                try:
+                    conn, _ = srv.accept()
+                    with conn:
+                        data = conn.recv(64)
+                        if b"SHOW" in data:
+                            self.show_window()
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+            srv.close()
+        except OSError:
+            pass
+
+    def _poll_notifications(self) -> None:
+        since = 0
+        while not self._stop.is_set():
+            try:
+                r = requests.get(f"http://127.0.0.1:8000/api/notifications?since={since}", timeout=4)
+                if r.ok:
+                    d = r.json()
+                    since = int(d.get("latest") or since)
+                    if self.pause_item is not None:
+                        _on_ui(self.win, lambda p=bool(d.get("paused")): setattr(self.pause_item, "Checked", p))
+                    for ev in d.get("events") or []:
+                        self.last_url = ev.get("url") or "/"
+                        if self.icon is not None:
+                            _on_ui(self.win, lambda e=ev: self.icon.ShowBalloonTip(5000, e["title"], e["body"], self._ToolTipIcon.Info))
+            except Exception:
+                pass
+            self._stop.wait(15)
+
+
+def main() -> None:
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GoodWill.Dashboard")
+    except Exception:
+        pass
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--url", default="")
+    parser.add_argument("--tray", action="store_true")
+    args = parser.parse_args()
+
+    if _signal_existing():
+        return
+
+    managed_server = None
+    url = args.url.strip()
+    if not url:
+        if _port_open():
+            url = "http://127.0.0.1:8000/app.html"
+        else:
+            managed_server = subprocess.Popen(
+                [sys.executable, "-m", "uvicorn", "server:app", "--host", "127.0.0.1", "--port", "8000"],
+                cwd=str(ROOT),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            sw_dir = STORAGE_DIR / "EBWebView" / "Default" / "Service Worker"
+            splash = ROOT / "static" / "loading.html"
+            if sw_dir.exists():
+                url = "http://127.0.0.1:8000/app.html"
+            else:
+                url = splash.as_uri() if splash.is_file() else "http://127.0.0.1:8000/app.html"
+
+    STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    webview.settings["ALLOW_DOWNLOADS"] = True
+    api = JsApi(is_popout=False, kind="main")
+    win = webview.create_window(
+        title="GoodWill",
+        url=url,
+        js_api=api,
+        width=1440,
+        height=900,
+        min_size=(960, 620),
+        resizable=True,
+        frameless=True,
+        easy_drag=False,
+        hidden=args.tray,
+        background_color="#0b0c0e",
+    )
+    api.attach(win)
+    tray = TrayController(win, managed_server)
+    win.events.shown += lambda: (_on_ui(win, lambda: _style_window(win)), tray.start())
+
+    try:
+        webview.start(gui="edgechromium", private_mode=False, storage_path=str(STORAGE_DIR))
+    finally:
+        tray.quit_app()
+
+
+if __name__ == "__main__":
+    main()
