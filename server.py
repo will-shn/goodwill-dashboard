@@ -2380,12 +2380,22 @@ def _start_warming():
 class VersionedStatic(StaticFiles):
     """Serves static/; every page's links to its own scripts and styles get ?v=<file's modified time>, so a changed
     file is a new address and a browser can't keep running an old cached copy. Pages are always sent fresh."""
-    ASSET = re.compile(r'(src|href)="([\w.\-]+\.(?:js|css))"')
+    ASSET = re.compile(r'(src|href)="((?:/?[\w.\-]+/)*[\w.\-]+\.(?:js|css))"')
+    HEAD_OPEN = re.compile(r"<head>", re.IGNORECASE)
     # A stamped page is reused for 10 s: building it takes a dozen file reads on the event loop, and while the server
     # is busy elsewhere (a first SEC overview) each one waited its turn, so a page could take 100-300 ms. An edited
     # file shows on a reload once those seconds have passed.
     PAGE_TTL = 10.0
     _pages: dict[str, tuple[float, str]] = {}
+
+    @staticmethod
+    def _import_map() -> str:
+        static_dir = ROOT / "static"
+        imports = {}
+        for f in sorted(static_dir.rglob("*.js")):
+            rel = f.relative_to(static_dir).as_posix()
+            imports[f"/{rel}"] = f"/{rel}?v={int(f.stat().st_mtime)}"
+        return f'<script type="importmap">{json.dumps({"imports": imports}, separators=(",", ":"))}</script>'
 
     async def get_response(self, path, scope):
         if path in ("", ".") or path.endswith(".html") or "." not in path.rsplit("/", 1)[-1]:
@@ -2400,9 +2410,11 @@ class VersionedStatic(StaticFiles):
                     page = Path(full).read_text(encoding="utf-8")
 
                     def stamp(m):
-                        f = ROOT / "static" / m.group(2)
-                        return f'{m.group(1)}="{m.group(2)}?v={int(f.stat().st_mtime)}"' if f.exists() else m.group(0)
+                        f = ROOT / "static" / m.group(2).lstrip("/")
+                        return f'{m.group(1)}="{m.group(2)}?v={int(f.stat().st_mtime)}"' if f.is_file() else m.group(0)
                     html = self.ASSET.sub(stamp, page)
+                    imap = self._import_map()
+                    html = self.HEAD_OPEN.sub(lambda m: f"{m.group(0)}\n{imap}", html, count=1)
                     self._pages[path] = (time.monotonic(), html)
                     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
             except Exception:

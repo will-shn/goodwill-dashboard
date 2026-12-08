@@ -774,6 +774,30 @@ def test_quote_session_comes_with_the_price_not_the_ten_minute_info():
     assert srv._session_state(raw, at("10:50")) == "REGULAR" and srv._epoch(raw["regularMarketTime"]) == int(at("10:48"))
 
 
+def test_versioned_static_injects_import_map_and_stamps_subfolders():
+    import asyncio
+    import json
+    import re
+    import server as srv
+    vs = srv.VersionedStatic(directory=srv.ROOT / "static", html=True)
+    vs._pages.clear()
+    resp = asyncio.run(vs.get_response("index.html", {"type": "http", "method": "GET", "query_string": b""}))
+    body = resp.body.decode("utf-8")
+    m = re.search(r'<script type="importmap">(\{.*?\})</script>', body)
+    assert m, "importmap script tag missing from rendered index.html"
+    # importmap must appear before any other <script> tag
+    assert body.index('<script type="importmap">') < body.index('<script defer src='), "importmap must precede other scripts"
+    data = json.loads(m.group(1))
+    imports = data.get("imports") or {}
+    assert "/home.js" in imports, "expected /home.js in importmap"
+    for k, v in imports.items():
+        assert k.startswith("/") and k.endswith(".js"), f"bad key {k}"
+        assert re.match(rf"^{re.escape(k)}\?v=\d+$", v), f"unstamped importmap url: {k} -> {v}"
+    # ASSET regex matches flat, relative-subfolder, and leading-slash subfolder paths
+    for sample in ('src="home.js"', 'src="lib/format.js"', 'src="/lib/bridge.js"', 'href="style.css"'):
+        assert srv.VersionedStatic.ASSET.search(sample), f"ASSET failed to match {sample}"
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     failed = 0
