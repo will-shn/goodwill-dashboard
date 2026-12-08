@@ -1,11 +1,12 @@
-"use strict";
+import {$, cls, compact, esc, getJSON, marketOpen, num, pct, quoteUrl, refetchIfStale} from "/lib/format.js";
+
 // Market-wide widgets shared by the FX & Commodities page (cc.html) and the Equities page (equities.html):
 // sortable instrument tables, currency converter, cross-rate matrix, currency strength, stock heatmap and movers.
 // Each init function runs only if its container is on the page. Data: /api/instr/markets and /api/instr/equities.
 
 const MK = {data: null, sort: {}, tab: {}};
 const mkPct = x => x == null ? "—" : pct(x);
-function mkDec(p, kind) {
+export function mkDec(p, kind) {
   if (p == null) return 2;
   if (kind === "fx") return p < 10 ? 4 : p < 1000 ? 3 : 2;
   if (kind === "crypto") return p < 1 ? 4 : p < 100 ? 3 : 2;
@@ -45,7 +46,7 @@ function mkTable(el, id, rows, kind) {
     mkTable(el, id, rows, kind);
   });
 }
-function mkRowClicks(el) {
+export function mkRowClicks(el) {
   el.dataset.qwarm = "";  // hovering a row warms its quote (common.js warmQuote)
   el.addEventListener("click", e => { const tr = e.target.closest("tr[data-s]"); if (tr) location.href = quoteUrl(tr.dataset.s); });
   el.addEventListener("keydown", e => { const tr = e.target.closest("tr[data-s]"); if (tr && e.key === "Enter") location.href = quoteUrl(tr.dataset.s); });
@@ -265,3 +266,6 @@ function hmInit() {
   if ($("fxTable") || $("comTable") || $("cryTable") || $("mkConv")) { mkLoadMarkets(); setInterval(mkLoadMarkets, 5 * 60e3); }
   hmInit();
 })();
+
+window.mkDec = mkDec;
+window.mkRowClicks = mkRowClicks;

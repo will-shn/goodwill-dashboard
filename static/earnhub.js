@@ -1,4 +1,6 @@
-"use strict";
+import {$, cls, compact, esc, fmtD, getJSON, logoImg, num, refetchIfStale} from "/lib/format.js";
+import {mkRowClicks} from "/mkt.js";
+
 // Earnings hub (Equities page, ?view=earnings): the coming weeks' reports for your stocks, your watchlist and the
 // large US and Canadian names, each with what the options market prices against how the stock usually moves, its beat
 // record, its last 8 reactions and post-earnings drift; then the results of the last 10 days. Data: /api/earnings-hub.

@@ -1,4 +1,9 @@
-"use strict";
+import {drawChart} from "/lib/charts.js";
+import {registerChart} from "/lib/export.js";
+import {$, RANGE_LABEL, cls, esc, getJSON, marketOpen, num, pct, quoteUrl, refetchIfStale} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+import {REDUCED, replay, reveal, riseChildren, setPill} from "/lib/motion.js";
+
 // Shared by the Fixed income tab (rates.html: cycle read, curves, Fed path, key spreads, rates/credit tiles)
 // and the FX & Commodities tab (cc.html: oil curve, movers, FX/commodity/risk tiles). <body data-page> picks which.
 
@@ -6,8 +11,8 @@ const M = {items: {}, curves: null, open: null, range: "1Y"};
 const PAGE = document.body.dataset.page || "fi";
 const PAGE_SECTIONS = {fi: ["cb", "growth", "inflation", "labour", "rates", "intl", "sovereign", "credit"], cc: ["fx", "commod", "risk"]}[PAGE];
 const has = id => !!document.getElementById(id);
-const SIGN = x => x > 0 ? "+" : x < 0 ? "−" : "";
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const SIGN = x => x > 0 ? "+" : x < 0 ? "−" : "";
+export const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthLabel = iso => { const [y, m] = iso.split("-"); return `${MON[+m - 1]} ${y.slice(2)}`; };
 
 // ---------- formatting
@@ -53,7 +58,7 @@ function spark(values, anim) {
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="M${d}" fill="none" stroke="var(--accent)" stroke-width="1.6" vector-effect="non-scaling-stroke" ${anim ? 'pathLength="1" class="ln-spark"' : ""}/></svg>`;
 }
 
-function niceTicks(lo, hi, n) {
+export function niceTicks(lo, hi, n) {
   const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag;
   const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, out = [];
   for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) out.push(+t.toFixed(10));

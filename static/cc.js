@@ -1,4 +1,9 @@
-"use strict";
+import {drawChart} from "/lib/charts.js";
+import {registerChart} from "/lib/export.js";
+import {$, cls, compact, esc, getJSON, num, pct, refetchIfStale} from "/lib/format.js";
+import {REDUCED} from "/lib/motion.js";
+import {MON, SIGN, niceTicks} from "/macro.js";
+
 // FX & Commodities tab: "FX vs its drivers" — any two series on one dated chart with two axes, plus how
 // tightly they move together (level and weekly-change correlation) and the typical sensitivity.
 // Loaded after macro.js, so it reuses its helpers (niceTicks, SIGN, MON).

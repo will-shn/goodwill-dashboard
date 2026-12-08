@@ -1,4 +1,9 @@
-"use strict";
+import {drawChart, relAttr} from "/lib/charts.js";
+import {$, RANGE_LABEL, ago, calRegionChips, calRegions, cls, compact, esc, etParts, getJSON, marketOpen, num, pct, quoteUrl, refetchIfStale} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+import {REDUCED, replay, riseChildren, setPill} from "/lib/motion.js";
+import {readAttr} from "/lib/news.js";
+
 // Equities page: an editable watchlist (starts as your holdings), a chart of the selected name, the economic
 // calendar (five region toggles) and news. Helpers, header, privacy, the top bar and charts live in common.js.
 const E = {items: [], custom: false, selected: localStorage.getItem("eqSel"), sort: "list", range: "1M",

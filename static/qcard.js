@@ -1,4 +1,7 @@
-"use strict";
+import {drawChart} from "/lib/charts.js";
+import {$, RANGE_LABEL, cls, compact, esc, getJSON, marketOpen, num, pct, quoteUrl} from "/lib/format.js";
+import {flash, replay, setPill, tweenNumber} from "/lib/motion.js";
+
 // Switchable market card for the Fixed income page, like Home's chart card: any Yahoo symbol (yield, index, ETF, FX…)
 // or a single US Treasury by CUSIP. Treasuries use the bond screener's TreasuryDirect prices, with a daily yield history
 // built from TreasuryDirect's daily price tables (/api/screener/bond/{cusip}/history).

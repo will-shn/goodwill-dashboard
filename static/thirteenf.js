@@ -1,3 +1,5 @@
+import {$, cls, compact, esc, getJSON, logoImg, num, pct} from "/lib/format.js";
+
 /* 13F Superinvestors view on Equities page */
 (() => {
   const STATUS_BADGE = {
