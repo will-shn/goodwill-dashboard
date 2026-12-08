@@ -32,12 +32,20 @@ IPC_PORT = 47891
 
 WM_GETMINMAXINFO = 0x0024
 WM_NCDESTROY = 0x0082
+WM_POWERBROADCAST = 0x0218
+PBT_APMRESUMESUSPEND = 0x0007
+PBT_APMRESUMEAUTOMATIC = 0x0012
 GWLP_WNDPROC = -4
 MONITOR_DEFAULTTONEAREST = 2
 ABM_GETSTATE = 0x00000004
 ABM_GETTASKBARPOS = 0x00000005
 ABS_AUTOHIDE = 0x00000001
 ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM = 0, 1, 2, 3
+HWND_TOPMOST = -1
+HWND_NOTOPMOST = -2
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+SWP_NOACTIVATE = 0x0010
 WM_SETICON = 0x0080
 ICON_SMALL = 0
 ICON_BIG = 1
@@ -61,11 +69,11 @@ def _port_open(host: str = "127.0.0.1", port: int = 8000) -> bool:
         return False
 
 
-def _signal_existing() -> bool:
-    """If another desktop.py is listening on IPC_PORT, tell it to show its window and return True."""
+def _signal_existing(msg: str = "SHOW") -> bool:
+    """If another desktop.py is listening on IPC_PORT, send a command to the existing instance and return True."""
     try:
         with socket.create_connection(("127.0.0.1", IPC_PORT), timeout=0.4) as s:
-            s.sendall(b"SHOW")
+            s.sendall(msg.encode("utf-8"))
             return True
     except OSError:
         return False
@@ -96,6 +104,79 @@ def _on_ui(win, fn) -> None:
 
 
 _SUBCLASSES: dict[int, tuple] = {}
+_WAKE_TIMER: list = [None]
+_TICKER_WIN: list = [None]
+_MAIN_REF: list = [None]  # (win, tray)
+_JUMPLIST_DONE = False
+
+
+def _set_topmost(hwnd: int, on: bool) -> None:
+    if not hwnd:
+        return
+    try:
+        u32 = ctypes.windll.user32
+        u32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+        u32.SetWindowPos.restype = ctypes.c_int
+        u32.SetWindowPos(hwnd, HWND_TOPMOST if on else HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+    except Exception:
+        pass
+
+
+def _notify_windows_wake() -> None:
+    """Debounced 2.5s after Windows wakes from sleep so Wi-Fi reconnects before refreshing live quotes."""
+    prev = _WAKE_TIMER[0]
+    if prev is not None:
+        prev.cancel()
+
+    def _fire():
+        js = (
+            "try{window.dispatchEvent(new CustomEvent('gw:wake'));"
+            "var f=document.getElementById('appFrame');"
+            "if(f&&f.contentWindow)f.contentWindow.dispatchEvent(new CustomEvent('gw:wake'));}catch(e){}"
+        )
+        for w in list(webview.windows):
+            try:
+                _on_ui(w, lambda win=w: win.evaluate_js(js))
+            except Exception:
+                pass
+
+    t = threading.Timer(2.5, _fire)
+    t.daemon = True
+    _WAKE_TIMER[0] = t
+    t.start()
+
+
+def _register_jump_list() -> None:
+    """Register native Windows Taskbar Jump List tasks under GoodWill.Dashboard."""
+    global _JUMPLIST_DONE
+    if _JUMPLIST_DONE:
+        return
+    try:
+        dll = Path(os.environ.get("LOCALAPPDATA", "")) / "MarketsDashboard" / "AppId.dll"
+        if not dll.is_file():
+            return
+        import clr
+        clr.AddReference(str(dll))
+        import AppId  # type: ignore
+        if not hasattr(AppId, "SetJumpList"):
+            return
+        conhost = f'{os.environ.get("WINDIR", r"C:\Windows")}\\System32\\conhost.exe'
+        base = f'--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{ROOT / "launch.ps1"}"'
+        ico = str(ICON_PATH)
+        wd = str(ROOT)
+        from System import Array, String
+        rows = [
+            ("Portfolio", f'{base} -Open /portfolio.html'),
+            ("Screener", f'{base} -Open /screener.html'),
+            ("Macro & Rates", f'{base} -Open /rates.html'),
+            ("Equities & 13F", f'{base} -Open /equities.html'),
+            ("Mini Ticker Bar", f'{base} -TickerBar'),
+        ]
+        tasks = Array[Array[String]]([Array[String]([title, conhost, args, wd, ico]) for title, args in rows])
+        AppId.SetJumpList("GoodWill.Dashboard", tasks)
+        _JUMPLIST_DONE = True
+    except Exception:
+        pass
 
 
 class _POINT(ctypes.Structure):
@@ -206,6 +287,8 @@ def _install_max_bounds(hwnd: int) -> None:
                     mmi.ptMaxSize.x = w
                     mmi.ptMaxSize.y = h_
                     return 0
+            elif msg == WM_POWERBROADCAST and wparam in (PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC):
+                _notify_windows_wake()
             elif msg == WM_NCDESTROY:
                 _SUBCLASSES.pop(int(h), None)
             return call_orig(orig_ptr[0], h, msg, wparam, lparam)
@@ -260,6 +343,7 @@ def _style_window(win) -> None:
             AppId.SetForWindow(IntPtr(hwnd), "GoodWill.Dashboard", relaunch, f"{ICON_PATH},0", "GoodWill")
     except Exception:
         pass
+    _register_jump_list()
 
 
 def _load_bounds() -> dict:
@@ -279,11 +363,51 @@ def _save_bounds(kind: str, win) -> None:
         pass
 
 
+def _toggle_ticker_bar() -> dict[str, bool]:
+    """Open or close the floating always-on-top Mini Ticker Bar."""
+    cur = _TICKER_WIN[0]
+    if cur is not None and cur in webview.windows:
+        _save_bounds("tickerbar", cur)
+        _TICKER_WIN[0] = None
+        try:
+            _on_ui(cur, cur.destroy)
+        except Exception:
+            pass
+        return {"open": False}
+    b = _load_bounds().get("tickerbar") or {}
+    tb_api = JsApi(is_popout=True, kind="tickerbar")
+    tb_win = webview.create_window(
+        title="GoodWill Ticker",
+        url="http://127.0.0.1:8000/tickerbar.html",
+        js_api=tb_api,
+        width=int(b.get("width", 780)),
+        height=int(b.get("height", 44)),
+        x=b.get("x"),
+        y=b.get("y"),
+        min_size=(420, 40),
+        resizable=True,
+        frameless=True,
+        easy_drag=False,
+        on_top=True,
+        background_color="#0c0d10",
+    )
+    tb_api.attach(tb_win)
+    _TICKER_WIN[0] = tb_win
+
+    def _on_shown():
+        _style_window(tb_win)
+        _set_topmost(_get_hwnd(tb_win), True)
+
+    tb_win.events.shown += lambda: _on_ui(tb_win, _on_shown)
+    return {"open": True}
+
+
 class JsApi:
     def __init__(self, is_popout: bool = False, kind: str = "main") -> None:
         self._win = None
         self._is_popout = is_popout
         self._kind = kind
+        self._topmost = kind == "tickerbar"
 
     def attach(self, win) -> None:
         self._win = win
@@ -291,6 +415,27 @@ class JsApi:
     def minimize(self) -> None:
         if self._win:
             _on_ui(self._win, self._win.minimize)
+
+    def set_topmost(self, on: bool | None = None) -> dict[str, bool]:
+        if not self._win:
+            return {"topmost": False}
+        target = (not self._topmost) if on is None else bool(on)
+        self._topmost = target
+
+        def _apply():
+            _set_topmost(_get_hwnd(self._win), target)
+
+        _on_ui(self._win, _apply)
+        return {"topmost": target}
+
+    def toggle_ticker_bar(self) -> dict[str, bool]:
+        return _toggle_ticker_bar()
+
+    def open_main(self, url: str = "/app.html") -> None:
+        ref = _MAIN_REF[0]
+        if ref:
+            _, tray = ref
+            tray.show_window(url)
 
     def toggle_maximize(self) -> dict[str, bool]:
         if not self._win:
@@ -331,6 +476,8 @@ class JsApi:
             return
         if self._is_popout:
             _save_bounds(self._kind, self._win)
+            if self._kind == "tickerbar" and _TICKER_WIN[0] is self._win:
+                _TICKER_WIN[0] = None
             _on_ui(self._win, self._win.destroy)
         else:
             _on_ui(self._win, self._win.hide)
@@ -440,6 +587,7 @@ class TrayController:
                 add_item("Portfolio", lambda: self.show_window("/app.html#/portfolio.html"))
                 add_item("Equities", lambda: self.show_window("/app.html#/equities.html"))
                 add_item("Workspace", lambda: self.show_window("/app.html#/workspace.html"))
+                add_item("Mini ticker bar", lambda: _toggle_ticker_bar())
                 menu.Items.Add(ToolStripSeparator())
                 self.pause_item = add_item("Pause alerts", self._toggle_pause)
                 add_item("Quit", self.quit_app)
@@ -468,8 +616,16 @@ class TrayController:
                 try:
                     conn, _ = srv.accept()
                     with conn:
-                        data = conn.recv(64)
-                        if b"SHOW" in data:
+                        data = conn.recv(256).decode("utf-8", errors="ignore").strip()
+                        if data.startswith("OPEN "):
+                            target = data[5:].strip()
+                            if target.startswith("/"):
+                                self.show_window(f"/app.html#{target}")
+                            else:
+                                self.show_window()
+                        elif data == "TICKERBAR":
+                            _toggle_ticker_bar()
+                        elif "SHOW" in data:
                             self.show_window()
                 except socket.timeout:
                     continue
@@ -507,9 +663,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="")
     parser.add_argument("--tray", action="store_true")
+    parser.add_argument("--open", default="")
+    parser.add_argument("--tickerbar", action="store_true")
     args = parser.parse_args()
 
-    if _signal_existing():
+    ipc_cmd = "TICKERBAR" if args.tickerbar else (f"OPEN {args.open.strip()}" if args.open.strip() else "SHOW")
+    if _signal_existing(ipc_cmd):
         return
 
     managed_server = None
@@ -546,9 +705,16 @@ def main() -> None:
         hidden=args.tray,
         background_color="#0b0c0e",
     )
+    if args.open.strip().startswith("/") and url.endswith("/app.html"):
+        url = f"{url}#{args.open.strip()}"
     api.attach(win)
     tray = TrayController(win, managed_server)
-    win.events.shown += lambda: (_on_ui(win, lambda: _style_window(win)), tray.start())
+    _MAIN_REF[0] = (win, tray)
+    win.events.shown += lambda: (
+        _on_ui(win, lambda: _style_window(win)),
+        tray.start(),
+        _toggle_ticker_bar() if args.tickerbar else None,
+    )
 
     try:
         webview.start(gui="edgechromium", private_mode=False, storage_path=str(STORAGE_DIR))

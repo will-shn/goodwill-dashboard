@@ -221,6 +221,9 @@
     toggleMaximize: () => window.pywebview?.api?.toggle_maximize?.(),
     startDrag: () => window.pywebview?.api?.start_drag?.(),
     close: () => window.pywebview?.api?.close?.(),
+    popOut: (u, k, t) => window.pywebview?.api?.pop_out?.(u, k, t),
+    setTopmost: on => window.pywebview?.api?.set_topmost?.(on),
+    toggleTickerBar: () => window.pywebview?.api?.toggle_ticker_bar?.(),
   };
 
   // Kick off simultaneous background prewarm for all tabs whenever the app opens

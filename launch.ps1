@@ -1,6 +1,6 @@
 # Opens GoodWill as a frameless native WebView2 desktop window (falling back to Edge --app if pywebview is missing).
 # Starts the server in the background if it isn't already running, and stops it again when you close the window.
-param([switch]$Tray)
+param([switch]$Tray, [string]$Open = "", [switch]$TickerBar)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 # 127.0.0.1, not "localhost": Windows tries IPv6 first for localhost and every connection then waits ~0.2 s
@@ -50,6 +50,8 @@ if (Test-Path $desktopPy) {
 if ($hasWebview) {
   $pyArgs = @("`"$desktopPy`"", "--url", "`"$startUrl`"")
   if ($Tray) { $pyArgs += "--tray" }
+  if ($Open) { $pyArgs += @("--open", "`"$Open`"") }
+  if ($TickerBar) { $pyArgs += "--tickerbar" }
   $proc = Start-Process $pyw -PassThru -WindowStyle Hidden -ArgumentList $pyArgs
   $proc.WaitForExit()
 } else {

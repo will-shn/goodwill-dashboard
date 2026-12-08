@@ -98,6 +98,8 @@ export function initCommandPalette() {
        href: "/equities.html?view=earnings"},
       {id: "pop-out", label: "Pop out", sub: "Pop out current view into a separate window",
        run: () => window.popOutWindow?.(location.pathname + location.search + location.hash, "popout", document.title)},
+      {id: "ticker-bar", label: "Mini ticker bar", sub: "Toggle floating always-on-top live ticker strip",
+       run: () => window.toggleTickerBar?.()},
       {id: "theme", label: "Toggle theme", sub: "Switch light / dark appearance",
        run: () => $("themeBtn")?.click()},
       {id: "privacy", label: "Toggle privacy", sub: "Hide / show dollar amounts",

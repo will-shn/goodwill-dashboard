@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoodWill Ticker</title>
+<style>
+  :root {
+    --bg: #0c0d10; --chip: rgba(255,255,255,.07); --chip-h: rgba(255,255,255,.13);
+    --line: rgba(255,255,255,.11); --text: #f5f5f7; --text-2: #9a9aa2;
+    --up: #30d158; --down: #ff453a; --accent: #4d9cff;
+  }
+  [data-theme="light"] {
+    --bg: #f5f5f7; --chip: rgba(0,0,0,.055); --chip-h: rgba(0,0,0,.1);
+    --line: rgba(0,0,0,.12); --text: #1d1d1f; --text-2: #6e6e73;
+    --up: #1c9c3d; --down: #d92d20; --accent: #0066cc;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font: 500 12px/1 -apple-system, "SF Pro Text", "Segoe UI Variable", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+  }
+  .bar {
+    display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 8px 0 10px;
+    border: 1px solid var(--line); border-radius: 10px;
+  }
+  .grip {
+    display: flex; align-items: center; gap: 6px; padding-right: 4px; cursor: grab; flex: 0 0 auto;
+    font-weight: 700; font-size: 12px; letter-spacing: -.01em; color: var(--text);
+  }
+  .grip:active { cursor: grabbing; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-2); }
+  .dot.open { background: var(--up); box-shadow: 0 0 0 3px color-mix(in srgb, var(--up) 25%, transparent); }
+  .items {
+    display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .items::-webkit-scrollbar { display: none; }
+  .tile {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px;
+    border-radius: 7px; background: var(--chip); cursor: pointer; flex: 0 0 auto;
+    border: 0; color: inherit; font: inherit; transition: background .15s;
+  }
+  .tile:hover { background: var(--chip-h); }
+  .tile .nm { color: var(--text-2); font-weight: 600; font-size: 11px; }
+  .tile .px { font-weight: 600; }
+  .tile .ch { font-size: 11px; font-weight: 600; }
+  .up { color: var(--up); } .down { color: var(--down); } .flat { color: var(--text-2); }
+  .ctrls { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; padding-left: 4px; border-left: 1px solid var(--line); }
+  .btn {
+    width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent;
+    color: var(--text-2); display: grid; place-items: center; cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .btn:hover { background: var(--chip-h); color: var(--text); }
+  .btn.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .btn.x:hover { background: #e81123; color: #fff; }
+</style>
+</head>
+<body>
+<div class="bar" id="bar">
+  <div class="grip" id="grip" title="Drag to move · Double-click to open GoodWill">
+    <span class="dot" id="dot"></span><span>GW</span>
+  </div>
+  <div class="items" id="items"><span class="flat" style="padding:0 6px">Loading…</span></div>
+  <div class="ctrls">
+    <button class="btn on" id="pinBtn" title="Pinned on top (click to unpin)" aria-label="Pin on top">
+      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.8 2.2l4 4-1.5 1.5-1-.4-2.6 2.6.5 2-1.2 1.2-2.7-2.7-3.1 3.1-.7-.7 3.1-3.1-2.7-2.7L3.1 5.8l2 .5 2.6-2.6-.4-1z"/></svg>
+    </button>
+    <button class="btn" id="openBtn" title="Open GoodWill" aria-label="Open GoodWill">
+      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 3H3v10h10v-3M9 3h4v4M13 3L7 9"/></svg>
+    </button>
+    <button class="btn x" id="closeBtn" title="Close ticker bar" aria-label="Close">
+      <svg viewBox="0 0 14 14" width="12" height="12"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</div>
+<script>
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+  const num = (x, d = 2) => x == null || isNaN(x) ? "—" : Number(x).toLocaleString("en-CA", {minimumFractionDigits: d, maximumFractionDigits: d});
+  const pct = x => x == null || isNaN(x) ? "" : `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2)}%`;
+  const cls = x => x > 0 ? "up" : x < 0 ? "down" : "flat";
+  const applyTheme = () => { document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark"; };
+  applyTheme();
+  addEventListener("storage", e => { if (e.key === "theme" || e.key === "private") { applyTheme(); refresh(); } });
+
+  const api = () => window.pywebview?.api || null;
+  let pinned = true;
+
+  $("bar").addEventListener("mousedown", e => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    api()?.start_drag?.();
+  });
+  $("grip").addEventListener("dblclick", () => api()?.open_main?.("/app.html"));
+  $("openBtn").onclick = () => api()?.open_main?.("/app.html");
+  $("closeBtn").onclick = () => api()?.close?.();
+  $("pinBtn").onclick = () => {
+    pinned = !pinned;
+    $("pinBtn").classList.toggle("on", pinned);
+    $("pinBtn").title = pinned ? "Pinned on top (click to unpin)" : "Pin on top";
+    api()?.set_topmost?.(pinned);
+  };
+
+  function marketOpen() {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Toronto", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false
+    }).formatToParts(new Date()).map(x => [x.type, x.value]));
+    if (p.weekday === "Sat" || p.weekday === "Sun") return false;
+    const m = +p.hour * 60 + +p.minute;
+    return m >= 570 && m < 960;
+  }
+
+  async function refresh() {
+    $("dot").classList.toggle("open", marketOpen());
+    const priv = localStorage.getItem("private") === "1";
+    const [pf, st] = await Promise.all([
+      fetch("/api/portfolio").then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch("/api/strip").then(r => r.ok ? r.json() : null).catch(() => null),
+    ]);
+    const tiles = [];
+    if (pf && pf.total != null) {
+      const day = pf.dayChange || 0, prev = (pf.total || 0) - day;
+      const dp = prev ? (day / prev) * 100 : 0;
+      const val = priv ? "••••" : (day >= 0 ? "+$" : "−$") + num(Math.abs(day), 0);
+      tiles.push(`<button class="tile" data-url="/app.html#/portfolio.html" title="Portfolio day P&L">
+        <span class="nm">PORT</span><span class="px ${cls(day)}">${val}</span><span class="ch ${cls(dp)}">${pct(dp)}</span>
+      </button>`);
+    }
+    const items = (st?.items || []).slice(0, 7);
+    for (const it of items) {
+      const isY = it.kind === "yield", isFx = it.kind === "fx";
+      const px = isY ? `${num(it.price, 2)}%` : num(it.price, isFx ? 4 : (it.price >= 1000 ? 0 : 2));
+      const ch = isY && it.change != null ? `${it.change >= 0 ? "+" : "−"}${Math.abs(it.change * 100).toFixed(0)}bp` : pct(it.changePct);
+      const url = `/app.html#/quote.html?s=${encodeURIComponent(it.symbol)}`;
+      tiles.push(`<button class="tile" data-url="${esc(url)}" title="${esc(it.label)} (${esc(it.symbol)})">
+        <span class="nm">${esc(it.label)}</span><span class="px">${px}</span><span class="ch ${cls(it.change ?? it.changePct)}">${ch}</span>
+      </button>`);
+    }
+    if (tiles.length) {
+      $("items").innerHTML = tiles.join("");
+      $("items").querySelectorAll(".tile").forEach(b => {
+        b.onclick = () => api()?.open_main?.(b.dataset.url);
+      });
+    }
+  }
+
+  refresh();
+  setInterval(refresh, 15000);
+  addEventListener("gw:wake", refresh);
+})();
+</script>
+</body>
+</html>

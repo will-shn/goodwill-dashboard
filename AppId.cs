@@ -24,13 +24,72 @@ public static class AppId
     }
 
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLink { }
+    [ComImport, Guid("2D3468C1-36A7-43B6-AC24-D3F02FD9607A")] class EnumerableObjectCollection { }
+    [ComImport, Guid("77F10CF0-3DB5-4966-B520-B7C54FD35ED6")] class DestinationList { }
+
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszFile, int cchMaxPath, IntPtr pfd, uint fFlags);
+        void GetIDList(out IntPtr ppidl);
+        void SetIDList(IntPtr pidl);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszName, int cchMaxName);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszDir, int cchMaxPath);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszArgs, int cchMaxPath);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
+        void GetHotkey(out short pwHotkey);
+        void SetHotkey(short wHotkey);
+        void GetShowCmd(out int piShowCmd);
+        void SetShowCmd(int iShowCmd);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszIconPath, int cchIconPath, out int piIcon);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, uint dwReserved);
+        void Resolve(IntPtr hwnd, uint fFlags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
+    }
+
+    [ComImport, Guid("92CA9DCD-5622-4BBA-A805-5E9F541BD8C9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IObjectArray
+    {
+        void GetCount(out uint pcObjects);
+        void GetAt(uint uiIndex, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
+    }
+
+    [ComImport, Guid("5632B1A4-E38A-400A-928A-D4CD63230295"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IObjectCollection
+    {
+        void GetCount(out uint pcObjects);
+        void GetAt(uint uiIndex, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
+        void AddObject([MarshalAs(UnmanagedType.IUnknown)] object punk);
+        void AddFromArray(IObjectArray poaSource);
+        void RemoveObjectAt(uint uiIndex);
+        void Clear();
+    }
+
+    [ComImport, Guid("6332DEBF-87B5-4670-90C0-5E57B408A49E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ICustomDestinationList
+    {
+        void SetAppID([MarshalAs(UnmanagedType.LPWStr)] string pszAppID);
+        void BeginList(out uint pcMinSlots, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
+        void AppendCategory([MarshalAs(UnmanagedType.LPWStr)] string pszCategory, IObjectArray poa);
+        void AppendKnownCategory(int category);
+        void AddUserTasks(IObjectArray poaItems);
+        void CommitList();
+        void GetRemovedDestinations(ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
+        void DeleteList([MarshalAs(UnmanagedType.LPWStr)] string pszAppID);
+        void AbortList();
+    }
 
     [DllImport("shell32.dll")]
     static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, out IPropertyStore store);
 
     static readonly Guid Fmt = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+    static readonly Guid TitleFmt = new Guid("F29F85E0-4FF9-1068-AB91-08002B27B3D9");
     static PropertyKey Id = new PropertyKey(Fmt, 5), RelaunchCommand = new PropertyKey(Fmt, 2),
-                       RelaunchIcon = new PropertyKey(Fmt, 3), RelaunchName = new PropertyKey(Fmt, 4);
+                       RelaunchIcon = new PropertyKey(Fmt, 3), RelaunchName = new PropertyKey(Fmt, 4),
+                       TitleKey = new PropertyKey(TitleFmt, 2);
 
     static void Set(IPropertyStore s, PropertyKey k, string value)
     {
@@ -76,5 +135,42 @@ public static class AppId
             ((IPersistFile)link).Save(lnkPath, true);
         }
         finally { Marshal.ReleaseComObject(link); }
+    }
+
+    // Native Windows Taskbar Jump List: tasks = [title, exe, args, workingDir, iconPath]
+    public static void SetJumpList(string appId, string[][] tasks)
+    {
+        var list = (ICustomDestinationList)new DestinationList();
+        var col = (IObjectCollection)new EnumerableObjectCollection();
+        try
+        {
+            list.SetAppID(appId);
+            uint minSlots;
+            object removed;
+            var arrIid = typeof(IObjectArray).GUID;
+            list.BeginList(out minSlots, ref arrIid, out removed);
+            if (removed != null) Marshal.ReleaseComObject(removed);
+            foreach (var t in tasks)
+            {
+                if (t == null || t.Length < 5) continue;
+                var sl = (IShellLinkW)new ShellLink();
+                sl.SetPath(t[1]);
+                sl.SetArguments(t[2]);
+                sl.SetWorkingDirectory(t[3]);
+                sl.SetIconLocation(t[4], 0);
+                sl.SetDescription(t[0]);
+                var ps = (IPropertyStore)sl;
+                Set(ps, TitleKey, t[0]);
+                ps.Commit();
+                col.AddObject(sl);
+            }
+            list.AddUserTasks((IObjectArray)col);
+            list.CommitList();
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(col);
+            Marshal.ReleaseComObject(list);
+        }
     }
 }

@@ -1837,6 +1837,7 @@ html.is-desktop .top { user-select: none; -webkit-user-select: none; position: s
 .win-btn:hover { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
 .win-btn:active { transform: scale(.94); }
 .win-btn.close:hover { background: #d13426; color: #fff; }
+.win-btn.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 /* ---------- Portfolio tabs: Journal, Income & Rebalance (journal.js) */
 .pf-tabs{margin-top:0}
 .pj-cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;margin-top:8px}

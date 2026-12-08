@@ -184,6 +184,8 @@ export function initWindowControls() {
         startDrag: () => window.top.pywebview.api.start_drag(),
         close: () => window.top.pywebview.api.close(),
         popOut: (u, k, t) => window.top.pywebview.api.pop_out?.(u, k, t),
+        setTopmost: on => window.top.pywebview.api.set_topmost?.(on),
+        toggleTickerBar: () => window.top.pywebview.api.toggle_ticker_bar?.(),
       };
     } catch {}
     if (window.pywebview?.api) return {
@@ -192,6 +194,8 @@ export function initWindowControls() {
       startDrag: () => window.pywebview.api.start_drag(),
       close: () => window.pywebview.api.close(),
       popOut: (u, k, t) => window.pywebview.api.pop_out?.(u, k, t),
+      setTopmost: on => window.pywebview.api.set_topmost?.(on),
+      toggleTickerBar: () => window.pywebview.api.toggle_ticker_bar?.(),
     };
     return null;
   };
@@ -211,18 +215,26 @@ export function initWindowControls() {
       box.className = "win-ctrls";
       box.id = "winCtrls";
       box.innerHTML =
-        `<button type="button" class="win-btn" id="winMin" title="Minimize" aria-label="Minimize">`
+        `<button type="button" class="win-btn" id="winPin" title="Pin always on top" aria-label="Pin always on top">`
+        + `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.8 2.2l4 4-1.5 1.5-1-.4-2.6 2.6.5 2-1.2 1.2-2.7-2.7-3.1 3.1-.7-.7 3.1-3.1-2.7-2.7L3.1 5.8l2 .5 2.6-2.6-.4-1z"/></svg></button>`
+        + `<button type="button" class="win-btn" id="winMin" title="Minimize" aria-label="Minimize">`
         + `<svg viewBox="0 0 14 14" width="14" height="14"><path d="M2 7h10" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>`
         + `<button type="button" class="win-btn" id="winMax" title="Maximize" aria-label="Maximize">${MAX_SVG}</button>`
         + `<button type="button" class="win-btn close" id="winClose" title="Close" aria-label="Close">`
         + `<svg viewBox="0 0 14 14" width="14" height="14"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>`;
       topBar.appendChild(box);
+      const pinBtn = box.querySelector("#winPin");
       const maxBtn = box.querySelector("#winMax");
       const syncMaxIcon = res => {
         const isMax = !!res?.maximized;
         maxBtn.innerHTML = isMax ? RESTORE_SVG : MAX_SVG;
         maxBtn.title = isMax ? "Restore" : "Maximize";
       };
+      pinBtn.onclick = () => Promise.resolve(shell.setTopmost?.()).then(res => {
+        const on = !!res?.topmost;
+        pinBtn.classList.toggle("on", on);
+        pinBtn.title = on ? "Pinned on top (click to unpin)" : "Pin always on top";
+      }).catch(() => {});
       box.querySelector("#winMin").onclick = () => shell.minimize?.();
       maxBtn.onclick = () => Promise.resolve(shell.toggleMaximize?.()).then(syncMaxIcon).catch(() => {});
       box.querySelector("#winClose").onclick = () => shell.close?.();
@@ -248,6 +260,18 @@ export function initWindowControls() {
     if (sh?.popOut) return sh.popOut(url, kind, title);
     window.open(url, "_blank", "width=1040,height=680");
   };
+  window.toggleTickerBar = () => {
+    const sh = getShell();
+    if (sh?.toggleTickerBar) return sh.toggleTickerBar();
+    window.open("/tickerbar.html", "_blank", "width=780,height=44");
+  };
+  // Wake-from-sleep auto-refresh: when desktop.py signals WM_POWERBROADCAST resume, refresh stale market data
+  window.addEventListener("gw:wake", () => {
+    const active = document.activeElement;
+    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+    if (document.querySelector(".modal.show, .chat-drawer.show")) return;
+    location.reload();
+  });
 }
 
 export function initHeader() {
