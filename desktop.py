@@ -30,6 +30,14 @@ STORAGE_DIR = Path(os.environ.get("LOCALAPPDATA", str(ROOT))) / "MarketsDashboar
 BOUNDS_FILE = STORAGE_DIR / "popout_bounds.json"
 IPC_PORT = 47891
 
+WM_GETMINMAXINFO = 0x0024
+WM_NCDESTROY = 0x0082
+GWLP_WNDPROC = -4
+MONITOR_DEFAULTTONEAREST = 2
+ABM_GETSTATE = 0x00000004
+ABM_GETTASKBARPOS = 0x00000005
+ABS_AUTOHIDE = 0x00000001
+ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM = 0, 1, 2, 3
 WM_SETICON = 0x0080
 ICON_SMALL = 0
 ICON_BIG = 1
@@ -87,10 +95,135 @@ def _on_ui(win, fn) -> None:
     fn()
 
 
+_SUBCLASSES: dict[int, tuple] = {}
+
+
+class _POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+class _RECT(ctypes.Structure):
+    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+
+class _MINMAXINFO(ctypes.Structure):
+    _fields_ = [
+        ("ptReserved", _POINT),
+        ("ptMaxSize", _POINT),
+        ("ptMaxPosition", _POINT),
+        ("ptMinTrackSize", _POINT),
+        ("ptMaxTrackSize", _POINT),
+    ]
+
+
+class _MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint), ("rcMonitor", _RECT), ("rcWork", _RECT), ("dwFlags", ctypes.c_uint)]
+
+
+class _APPBARDATA(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", ctypes.c_uint),
+        ("hWnd", ctypes.c_void_p),
+        ("uCallbackMessage", ctypes.c_uint),
+        ("uEdge", ctypes.c_uint),
+        ("rc", _RECT),
+        ("lParam", ctypes.c_ssize_t),
+    ]
+
+
+_WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t)
+
+
+def _auto_hide_taskbar_edge() -> int | None:
+    """Return the docked edge (ABE_*) if the Windows taskbar is set to auto-hide, else None."""
+    try:
+        u32 = ctypes.windll.user32
+        s32 = ctypes.windll.shell32
+        s32.SHAppBarMessage.argtypes = [ctypes.c_uint, ctypes.POINTER(_APPBARDATA)]
+        s32.SHAppBarMessage.restype = ctypes.c_size_t
+        abd = _APPBARDATA()
+        abd.cbSize = ctypes.sizeof(_APPBARDATA)
+        abd.hWnd = u32.FindWindowW("Shell_TrayWnd", None)
+        state = s32.SHAppBarMessage(ABM_GETSTATE, ctypes.byref(abd))
+        if not (state & ABS_AUTOHIDE):
+            return None
+        if s32.SHAppBarMessage(ABM_GETTASKBARPOS, ctypes.byref(abd)):
+            return int(abd.uEdge)
+        return ABE_BOTTOM
+    except Exception:
+        return None
+
+
+def _install_max_bounds(hwnd: int) -> None:
+    """Keep maximized frameless windows inside the monitor work area, and leave a 2px strip on the
+    auto-hide taskbar edge so Windows reveals the taskbar on hover instead of treating the app as exclusive fullscreen."""
+    if not hwnd or hwnd in _SUBCLASSES:
+        return
+    try:
+        user32 = ctypes.windll.user32
+        set_wl = user32.SetWindowLongPtrW
+        set_wl.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+        set_wl.restype = ctypes.c_void_p
+        call_orig = user32.CallWindowProcW
+        call_orig.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+        call_orig.restype = ctypes.c_ssize_t
+        mon_from_win = user32.MonitorFromWindow
+        mon_from_win.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        mon_from_win.restype = ctypes.c_void_p
+        get_mon_info = user32.GetMonitorInfoW
+        get_mon_info.argtypes = [ctypes.c_void_p, ctypes.POINTER(_MONITORINFO)]
+        get_mon_info.restype = ctypes.c_int
+
+        orig_ptr = [0]
+
+        def _proc(h, msg, wparam, lparam):
+            if msg == WM_GETMINMAXINFO and lparam:
+                hmon = mon_from_win(h, MONITOR_DEFAULTTONEAREST)
+                mi = _MONITORINFO()
+                mi.cbSize = ctypes.sizeof(_MONITORINFO)
+                if hmon and get_mon_info(hmon, ctypes.byref(mi)):
+                    mmi = ctypes.cast(lparam, ctypes.POINTER(_MINMAXINFO)).contents
+                    rc_m, rc_w = mi.rcMonitor, mi.rcWork
+                    x = rc_w.left - rc_m.left
+                    y = rc_w.top - rc_m.top
+                    w = rc_w.right - rc_w.left
+                    h_ = rc_w.bottom - rc_w.top
+                    if (rc_w.left == rc_m.left and rc_w.top == rc_m.top
+                            and rc_w.right == rc_m.right and rc_w.bottom == rc_m.bottom):
+                        edge = _auto_hide_taskbar_edge()
+                        if edge == ABE_BOTTOM:
+                            h_ -= 2
+                        elif edge == ABE_TOP:
+                            y += 2
+                            h_ -= 2
+                        elif edge == ABE_LEFT:
+                            x += 2
+                            w -= 2
+                        elif edge == ABE_RIGHT:
+                            w -= 2
+                    mmi.ptMaxPosition.x = x
+                    mmi.ptMaxPosition.y = y
+                    mmi.ptMaxSize.x = w
+                    mmi.ptMaxSize.y = h_
+                    return 0
+            elif msg == WM_NCDESTROY:
+                _SUBCLASSES.pop(int(h), None)
+            return call_orig(orig_ptr[0], h, msg, wparam, lparam)
+
+        cb = _WNDPROC(_proc)
+        orig = set_wl(hwnd, GWLP_WNDPROC, ctypes.cast(cb, ctypes.c_void_p).value)
+        if orig:
+            orig_ptr[0] = orig
+            _SUBCLASSES[hwnd] = (cb, orig)
+    except Exception:
+        pass
+
+
 def _style_window(win) -> None:
     hwnd = _get_hwnd(win)
     if not hwnd:
         return
+    _install_max_bounds(hwnd)
     try:
         dwm = ctypes.windll.dwmapi
         dark = ctypes.c_int(1)
