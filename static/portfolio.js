@@ -1,7 +1,11 @@
-"use strict";
+import {drawChart} from "/lib/charts.js";
+import {$, PRIVATE, RANGE_LABEL, cls, esc, getJSON, logoImg, marketOpen, money, num, onPrivacy, pct, qty, quoteUrl, signed} from "/lib/format.js";
+import {initHeader} from "/lib/header.js";
+import {REDUCED, replay, riseChildren, setPill, tweenNumber} from "/lib/motion.js";
+
 // Portfolio page: holdings and portfolio indicators (performance vs benchmarks, risk, exposure, concentration,
 // today's contributors). Helpers, header, privacy, the top bar and charts live in common.js.
-const S = {account: "All", metric: "day", range: localStorage.getItem("pfRange") || "1Y", portfolio: null, hist: null, prevPx: {}};
+export const S = {account: "All", metric: "day", range: localStorage.getItem("pfRange") || "1Y", portfolio: null, hist: null, prevPx: {}};
 const TYPE_COLORS = {"Equity ETF": "#0a84ff", "High yield": "#5e5ce6", "Stocks": "#30d158", "Gold": "#d4a72c"};
 const CCY_COLORS = {CAD: "#ff453a", USD: "#0a84ff"};
 const ACCT_COLORS = ["#30d158", "#ff9f0a", "#64d2ff", "#bf5af2"];
@@ -83,7 +87,7 @@ function bar(parts, anim) {  // parts: [[label, value, color]]
   return `<div class="ex-bar ${anim ? "grow" : ""}">${parts.map(([, v, c]) => `<div style="flex:${v};background:${c}"></div>`).join("")}</div>
     <div class="ex-lg">${parts.map(([l, v, c]) => `<span><i style="background:${c}"></i>${esc(l)} ${num(v / tot * 100, 1)}%</span>`).join("")}</div>`;
 }
-const tile = (label, value, note = "", tone = "") => `<div class="pf-t"><span>${esc(label)}</span><b class="${tone}">${value}</b>${note ? `<small>${note}</small>` : ""}</div>`;
+export const tile = (label, value, note = "", tone = "") => `<div class="pf-t"><span>${esc(label)}</span><b class="${tone}">${value}</b>${note ? `<small>${note}</small>` : ""}</div>`;
 
 function renderIndicators(list, total, anim) {
   const live = list.filter(m => !m.error && m.valueCad);

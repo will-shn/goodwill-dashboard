@@ -1,3 +1,7 @@
+import {drawChart} from "/lib/charts.js";
+import {$, esc, num} from "/lib/format.js";
+import {S, tile} from "/portfolio.js";
+
 // Portfolio › Risk lab (/api/portfolio/risk): Sharpe and Sortino, up/down capture, each holding's share of risk next to
 // its weight, the correlation matrix and a rolling beta. portfolio.js calls loadRiskLab() whenever the Performance
 // window or the account changes, so both cards always describe the same days.

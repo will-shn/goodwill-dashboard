@@ -1,4 +1,6 @@
-"use strict";
+import {$, MASK, PRIVATE, ago, cls, esc, getJSON, money, num, onPrivacy, pct, qty, quoteUrl, signed} from "/lib/format.js";
+import {S} from "/portfolio.js";
+
 // Portfolio page tabs: Overview (portfolio.js) | Journal | Income & Rebalance. Data from /api/journal and /api/income
 // (journal.py, income.py). Suggestions only: nothing here places orders; you trade in Wealthsimple.
 (() => {
