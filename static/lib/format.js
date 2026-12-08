@@ -77,6 +77,7 @@ export function logoTone(img) {
   img.classList.toggle("logo-dk", t === "dk");
   img.classList.toggle("logo-lt", t === "lt");
 }
+window.logoTone = logoTone;
 addEventListener("pageshow", e => {
   if (!e.persisted) return;
   document.querySelectorAll('img.co-logo[src*="/api/logo/"]').forEach(img => {

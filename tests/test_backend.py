@@ -786,7 +786,7 @@ def test_versioned_static_injects_import_map_and_stamps_subfolders():
     m = re.search(r'<script type="importmap">(\{.*?\})</script>', body)
     assert m, "importmap script tag missing from rendered index.html"
     # importmap must appear before any other <script> tag
-    assert body.index('<script type="importmap">') < body.index('<script defer src='), "importmap must precede other scripts"
+    assert body.index('<script type="importmap">') < body.index('<script type="module"'), "importmap must precede other scripts"
     data = json.loads(m.group(1))
     imports = data.get("imports") or {}
     assert "/home.js" in imports, "expected /home.js in importmap"

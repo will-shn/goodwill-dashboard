@@ -1,4 +1,7 @@
-"use strict";
+import {drawChart} from "/lib/charts.js";
+import {$, cls, compact, esc, getJSON, num, pct, quoteUrl, refetchIfStale} from "/lib/format.js";
+import {mkDec, mkRowClicks} from "/mkt.js";
+
 // Quote page extras, by instrument kind (/api/instr/info, /seasonality, /analysis):
 //   FX pairs:  converter, the two currencies and their central banks, related pairs
 //   Futures:   contract specs with the value of one contract, futures curve (term structure), related commodities
@@ -7,7 +10,7 @@
 //   Stocks:    analyst ratings and price targets, earnings (estimate vs actual), estimates, rating changes, ownership, peers
 // quote.js calls QX.render(data) once the quote has loaded.
 
-const QX = (() => {
+export const QX = (() => {
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   let done = false;
   const card = (title, body, sub = "", id = "") => `<section class="card"${id ? ` id="${id}"` : ""}><div class="card-h"><h2>${title}</h2>${sub ? `<span class="muted">${sub}</span>` : ""}</div>${body}</section>`;

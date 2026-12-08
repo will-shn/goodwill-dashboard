@@ -1,9 +1,12 @@
-"use strict";
+import {$, cls, compact, esc, getJSON, marketOpen, num} from "/lib/format.js";
+import {REDUCED, initSegs, setPill} from "/lib/motion.js";
+import {TCX} from "/tchart-ext.js";
+
 // Advanced chart for the quote page's Chart tab. Canvas candlesticks with volume; 8 intervals (1m to 1M); candle,
 // hollow, Heikin Ashi, bar, line, area and baseline types; linear, log and percent scales; comparison symbols;
 // 24 indicators with editable settings; drawing tools (saved per symbol); pan, zoom, pane resizing and full screen.
 // Bars come from /api/bars (Yahoo, split-adjusted); every indicator is computed here.
-const TChart = (() => {
+export const TChart = (() => {
   // ================================================================ indicator maths (arrays; null = no value)
   const nulls = n => new Array(n).fill(null);
   function sma(a, n) {

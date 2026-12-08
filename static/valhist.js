@@ -1,3 +1,7 @@
+import {registerChart} from "/lib/export.js";
+import {$, esc, getJSON, num} from "/lib/format.js";
+import {REDUCED} from "/lib/motion.js";
+
 // Quote › Valuation: the stock's P/E, EV/EBITDA, EV/Sales, P/S, P/B and FCF yield over 5 or 10 years, against its
 // own average ±1σ (/api/valuation-history). dcf.js calls ValHist.show(symbol) when the Valuation tab opens.
 (() => {

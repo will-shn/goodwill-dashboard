@@ -3,7 +3,8 @@
 "use strict";
 const assert = require("assert");
 const path = require("path");
-const X = require(path.join(__dirname, "..", "static", "tchart-ext.js"));
+const {pathToFileURL} = require("url");
+let X;
 
 const near = (a, b, tol = 1e-4) => assert.ok(a != null && Math.abs(a - b) <= tol, `${a} != ${b}`);
 const syms = text => X.tokenize(text).filter(t => t.k === "sym").map(t => t.v);
@@ -203,6 +204,7 @@ T.test_paper_close_when_flat_does_nothing = () => {
 };
 
 (async () => {
+  X = (await import(pathToFileURL(path.join(__dirname, "..", "static", "tchart-ext.js")).href)).TCX;
   let fail = 0;
   for (const [name, fn] of Object.entries(T)) {
     try { await fn(); console.log("ok  ", name); }

@@ -1,7 +1,6 @@
-"use strict";
 // Pure logic for the advanced chart (tchart.js): custom formulas, bar alignment, anchored VWAP, replay slicing and the
 // paper-trading engine. No DOM here, so tests/test_chart.js runs it under plain Node.
-const TCX = (() => {
+export const TCX = (() => {
   // ================================================================ formulas
   // Symbols, numbers, + - * /, brackets. A hyphen with a letter on each side stays in the symbol (BTC-USD, BRK-B);
   // subtracting one symbol from another needs spaces (CL=F - GC=F).
@@ -188,5 +187,4 @@ const TCX = (() => {
   return {tokenize, isFormula, parseFormula, evalAst, alignBars, evalFormula, formulaBars, avwap, sliceBars,
     rpNew, rpOrder, rpStep, rpStats};
 })();
-if (typeof module !== "undefined" && module.exports) module.exports = TCX;
-else window.TCX = TCX;
+if (typeof window !== "undefined") window.TCX = TCX;

@@ -267,5 +267,3 @@ function hmInit() {
   hmInit();
 })();
 
-window.mkDec = mkDec;
-window.mkRowClicks = mkRowClicks;

@@ -1,3 +1,5 @@
+import {$} from "/lib/format.js";
+
 /* One-slide tear sheet editor & export on Quote pages */
 (() => {
   const sym = () => new URLSearchParams(location.search).get("s") || "";

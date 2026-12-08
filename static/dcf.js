@@ -1,4 +1,7 @@
-"use strict";
+import {$, cls, esc, getJSON, num, pct, refetchIfStale} from "/lib/format.js";
+import {setPill} from "/lib/motion.js";
+import {openExternal} from "/lib/news.js";
+
 // Financials, Segments & Debt and Valuation (DCF) tabs on the Quote page (stocks only): quote.html?s=MSFT#financials.
 // Full statements from Yahoo, segments and debt from SEC EDGAR, a driver-based three-statement forecast and a DCF that
 // recompute as you type, and an Excel export with live formulas (xlsx_model.py). compute() below mirrors the Excel
@@ -613,3 +616,5 @@ window.FinPanel = {
   },
 };
 })();
+
+export const FinPanel = window.FinPanel;

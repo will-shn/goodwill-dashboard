@@ -1,10 +1,12 @@
-"use strict";
+import {$, cls, compact, esc, getJSON, num, pct, quoteUrl, refetchIfStale} from "/lib/format.js";
+import {openExternal} from "/lib/news.js";
+
 // Stock-only Quote page panels:
 //   1) Summary strip (#qEarnBar): Next earnings release countdown + consensus & one-click 10-K / 10-Q / 8-K downloads
 //   2) Filings & Insiders tab (#pane-filings): Featured SEC reports, filterable EDGAR filings with local downloads, Form 4 insider activity
 //   3) Peer Comps tab (#pane-comps): Industry trading multiples, peer median/mean implied share price, custom peer editor
 
-const FilingsPanel = (() => {
+export const FilingsPanel = (() => {
   let curSym = null, secData = null, secPromise = null, activeFilter = "all";
   let compsSym = null, compsData = null;
 

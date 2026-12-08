@@ -195,6 +195,20 @@ There is no paid data. `yfinance` is the main source for fundamentals, which mat
 
 ## Next steps
 
+### Done: Frontend ES module restructure (`refactor/frontend-modules`, December 8, 2026)
+Moved the entire frontend from shared classic-script globals to native ES modules with no build step, no bundler, and no visible UI change.
+
+- **Import map & cache-busting (`server.py`, `VersionedStatic`):**
+  - Every served HTML page gets `<script type="importmap">{"imports": {"/...js": "/...js?v=<mtime>", ...}}</script>` injected at the top of `<head>` (memoised for 10 s with the page). All module imports use absolute paths (`/lib/...`, `/mkt.js`, etc.) so every import resolves through the map and receives a `?v=` immutable cache-busted URL.
+  - `VersionedStatic.ASSET` stamps flat, relative-subfolder, and leading-slash `.js`/`.css` tags.
+- **Shared library (`static/lib/`):**
+  - Replaced `static/common.js` with 12 acyclic ES modules under `static/lib/`: `format.js`, `motion.js`, `theme.js`, `export.js`, `charts.js`, `news.js`, `strip.js`, `alerts.js`, `palette.js`, `assistant.js`, `brief.js`, `header.js`.
+  - Temporary `static/lib/bridge.js` was removed once all 14 pages converted to ES modules.
+- **Page modules (`static/*.js`, `static/*.html`):**
+  - All 14 app pages (`index`, `portfolio`, `equities`, `quote`, `rates`, `cc`, `curves`, `screener`, `options`, `news`, `workspace`, `crossasset`, `bond`, `polymarket`) now load `<script type="module" src="/...js">`. Only the inline-only shell/splash/redirect pages (`app.html`, `loading.html`, `dcf.html`, `macro.html`) remain untouched.
+  - All `window.*` hooks (`onSubViewChange`, `BriefPlayer`, `syncNav`, `popOutWindow`, `openTearSheet`, `loadRiskLab`, `initEarnView`, `consumeAiAction`, `askAi`, `ValHist`, `TChart`, `TCX`, `ScreenerPanel`, `OptionsPanel`, `FinPanel`, `FilingsPanel`, `CurvePanel`, plus `logoTone` for inline `<img onload="logoTone(this)">`) are preserved explicitly on `window`.
+  - `tests/js_globals.js` now parses ES modules (`sourceType: "module"`), verifies every import resolves to a real export, and checks all 39 modules across the pages. `tests/test_chart.js` dynamically `import()`s `static/tchart-ext.js`.
+
 ### Done: Overnight audit, performance pass, Earnings hub, Valuation history, Risk lab, AI tools (December 8, 2026)
 Verified in the dev preview (dark and light) and with `tests/run_all.py`: **7/7 suites** (backend 37/37, frontend 25/25, comps 28/28, journal 19/19, research 21/21, chart 5/5, globals lint 28 scripts).
 
