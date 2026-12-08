@@ -22,9 +22,9 @@ def test_all_js_files_pass_node_check():
     node = shutil.which("node")
     if not node:
         return
-    for js in sorted(STATIC.glob("*.js")):
+    for js in sorted(STATIC.rglob("*.js")):
         res = subprocess.run([node, "--check", str(js)], capture_output=True, text=True)
-        assert res.returncode == 0, f"Syntax error in {js.name}:\n{res.stderr}"
+        assert res.returncode == 0, f"Syntax error in {js.relative_to(STATIC)}:\n{res.stderr}"
 
 
 def test_js_page_globals():
@@ -39,11 +39,11 @@ def test_js_page_globals():
 
 
 def test_html_local_assets_exist():
-    pat = re.compile(r'(?:src|href)="([\w.\-]+\.(?:js|css))"')
+    pat = re.compile(r'(?:src|href)="((?:/?[\w.\-]+/)*[\w.\-]+\.(?:js|css))"')
     for html_file in sorted(STATIC.glob("*.html")):
         txt = html_file.read_text(encoding="utf-8")
         for ref in pat.findall(txt):
-            assert (STATIC / ref).is_file(), f"{html_file.name} references missing static/{ref}"
+            assert (STATIC / ref.lstrip("/")).is_file(), f"{html_file.name} references missing static/{ref.lstrip('/')}"
 
 
 def test_css_z_index_hierarchy():

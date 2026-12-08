@@ -55,17 +55,42 @@ function ids(p, out) {
 }
 
 const parsed = new Map();
-function analyse(file) {
-  if (parsed.has(file)) return parsed.get(file);
+function analyse(file, isModule = false) {
+  const key = `${isModule ? "m" : "s"}:${file}`;
+  if (parsed.has(key)) return parsed.get(key);
   const src = fs.readFileSync(path.join(STATIC, file), "utf8");
-  const ast = acorn.parse(src, {ecmaVersion: "latest", sourceType: "script", locations: true, allowHashBang: true});
+  const ast = acorn.parse(src, {ecmaVersion: "latest", sourceType: isModule ? "module" : "script", locations: true, allowHashBang: true});
   const top = [];  // [name, kind]
+  const exports = new Set();
+  const imports = [];  // {source, names: [{imported, local, line}]}
+  const importedLocals = new Set();
   for (const n of ast.body) {
     if (n.type === "VariableDeclaration") n.declarations.forEach(d => ids(d.id, []).forEach(x => top.push([x, n.kind])));
     else if (n.type === "FunctionDeclaration") top.push([n.id.name, "function"]);
     else if (n.type === "ClassDeclaration") top.push([n.id.name, "class"]);
+    else if (n.type === "ImportDeclaration") {
+      const names = [];
+      for (const sp of n.specifiers) {
+        importedLocals.add(sp.local.name);
+        top.push([sp.local.name, "import"]);
+        if (sp.type === "ImportSpecifier") names.push({imported: sp.imported.name, local: sp.local.name, line: sp.loc.start.line});
+        else if (sp.type === "ImportDefaultSpecifier") names.push({imported: "default", local: sp.local.name, line: sp.loc.start.line});
+        else if (sp.type === "ImportNamespaceSpecifier") names.push({imported: "*", local: sp.local.name, line: sp.loc.start.line});
+      }
+      imports.push({source: n.source.value, names, line: n.loc.start.line});
+    } else if (n.type === "ExportNamedDeclaration") {
+      if (n.declaration) {
+        const d = n.declaration;
+        if (d.type === "VariableDeclaration") d.declarations.forEach(v => ids(v.id, []).forEach(x => { top.push([x, d.kind]); exports.add(x); }));
+        else if (d.type === "FunctionDeclaration" && d.id) { top.push([d.id.name, "function"]); exports.add(d.id.name); }
+        else if (d.type === "ClassDeclaration" && d.id) { top.push([d.id.name, "class"]); exports.add(d.id.name); }
+      }
+      for (const sp of (n.specifiers || [])) exports.add(sp.exported.name);
+    } else if (n.type === "ExportDefaultDeclaration") {
+      exports.add("default");
+    }
   }
-  const declared = new Set(), guarded = new Set(), calls = [], assigned = new Set();
+  const declared = new Set(importedLocals), guarded = new Set(), calls = [], assigned = new Set(), windowAssigned = new Set();
   walk.full(ast, n => {
     switch (n.type) {
       case "VariableDeclarator": ids(n.id, []).forEach(x => declared.add(x)); break;
@@ -76,20 +101,31 @@ function analyse(file) {
       case "ClassDeclaration": case "ClassExpression": if (n.id) declared.add(n.id.name); break;
       case "CatchClause": ids(n.param, []).forEach(x => declared.add(x)); break;
       case "AssignmentExpression":
-        if (n.left.type === "Identifier") declared.add(n.left.name);  // sloppy-mode global (or a local: check 3 tells)
+        if (n.left.type === "Identifier" && !isModule) declared.add(n.left.name);  // sloppy-mode global
         else if (n.left.type === "MemberExpression" && !n.left.computed && n.left.object.type === "Identifier"
           && ["window", "self", "globalThis"].includes(n.left.object.name)) {
-          declared.add(n.left.property.name); assigned.add(n.left.property.name);
+          declared.add(n.left.property.name); assigned.add(n.left.property.name); windowAssigned.add(n.left.property.name);
         }
         break;
-      case "UnaryExpression": if (n.operator === "typeof" && n.argument.type === "Identifier") guarded.add(n.argument.name); break;
-      case "CallExpression": case "NewExpression":
+      case "CallExpression":
+        if (n.callee.type === "MemberExpression" && !n.callee.computed
+          && n.callee.object.type === "Identifier" && n.callee.object.name === "Object"
+          && n.callee.property.name === "defineProperty" && n.arguments.length >= 2
+          && n.arguments[0].type === "Identifier" && ["window", "self", "globalThis"].includes(n.arguments[0].name)
+          && n.arguments[1].type === "Literal" && typeof n.arguments[1].value === "string") {
+          declared.add(n.arguments[1].value); assigned.add(n.arguments[1].value); windowAssigned.add(n.arguments[1].value);
+        }
         if (n.callee.type === "Identifier") calls.push([n.callee.name, n.loc.start.line]);
         break;
+      case "NewExpression":
+        if (n.callee.type === "Identifier") calls.push([n.callee.name, n.loc.start.line]);
+        break;
+      case "UnaryExpression": if (n.operator === "typeof" && n.argument.type === "Identifier") guarded.add(n.argument.name); break;
     }
   });
-  const r = {top, declared, guarded, calls, assigned, refs: scopedRefs(ast, assigned), programNames: programGlobals(ast)};
-  parsed.set(file, r);
+  const r = {file, isModule, top, exports, imports, importedLocals, declared, guarded, calls, assigned, windowAssigned,
+    refs: scopedRefs(ast, assigned, isModule), programNames: programGlobals(ast, importedLocals)};
+  parsed.set(key, r);
   return r;
 }
 
@@ -131,11 +167,16 @@ function scopeNames(fnOrProgram) {
 }
 // The names a classic script really adds to the page's global scope: its top-level declarations, plus `var`s in
 // top-level blocks (a `const` inside a top-level loop or `if` stays in that block).
-function programGlobals(ast) {
-  const names = new Set();
+function programGlobals(ast, importedLocals = new Set()) {
+  const names = new Set(importedLocals);
   for (const n of ast.body) {
     if (n.type === "VariableDeclaration") n.declarations.forEach(d => ids(d.id, []).forEach(x => names.add(x)));
     else if ((n.type === "FunctionDeclaration" || n.type === "ClassDeclaration") && n.id) names.add(n.id.name);
+    else if (n.type === "ExportNamedDeclaration" && n.declaration) {
+      const d = n.declaration;
+      if (d.type === "VariableDeclaration") d.declarations.forEach(v => ids(v.id, []).forEach(x => names.add(x)));
+      else if ((d.type === "FunctionDeclaration" || d.type === "ClassDeclaration") && d.id) names.add(d.id.name);
+    }
   }
   const visit = n => {
     if (!n || typeof n.type !== "string" || FN.has(n.type)) return;
@@ -150,12 +191,12 @@ function programGlobals(ast) {
   ast.body.forEach(visit);
   return names;
 }
-function scopedRefs(ast, assigned) {
+function scopedRefs(ast, assigned, isModule = false) {
   const out = [];  // names read inside a function that none of its enclosing functions declares: [name, line]
   const globals = programGlobals(ast);
   walk.ancestor(ast, {
     AssignmentExpression(n, ancestors) {  // x = … with no x in scope: a sloppy-mode global (a throw in strict code)
-      if (n.left.type !== "Identifier" || globals.has(n.left.name)) return;
+      if (isModule || n.left.type !== "Identifier" || globals.has(n.left.name)) return;
       if (!ancestors.some(a => FN.has(a.type) && scopeNames(a).has(n.left.name))) assigned.add(n.left.name);
     },
     Identifier(n, ancestors) {
@@ -169,16 +210,90 @@ function scopedRefs(ast, assigned) {
 }
 
 const problems = [];
+
+// ---- check ES modules under static/lib/ and any module scripts: imports resolve to real exports + self-contained scope
+const checkedModules = new Set();
+function checkModule(relFile, pageWindowGlobals = new Set()) {
+  const norm = relFile.replace(/^\//, "");
+  if (checkedModules.has(norm) && !pageWindowGlobals.size) return;
+  let info;
+  try { info = analyse(norm, true); }
+  catch (e) { problems.push(`${norm}: module parse error ${e.message}`); return; }
+  if (!checkedModules.has(norm)) {
+    checkedModules.add(norm);
+    for (const imp of info.imports) {
+      const targetRel = imp.source.startsWith("/") ? imp.source.slice(1)
+        : path.posix.normalize(path.posix.join(path.posix.dirname(norm), imp.source));
+      const targetFull = path.join(STATIC, targetRel);
+      if (!fs.existsSync(targetFull)) {
+        problems.push(`${norm}:${imp.line} imports missing module ${imp.source}`);
+        continue;
+      }
+      let targetInfo;
+      try { targetInfo = analyse(targetRel, true); }
+      catch (e) { problems.push(`${targetRel}: module parse error ${e.message}`); continue; }
+      for (const sp of imp.names) {
+        if (sp.imported !== "*" && !targetInfo.exports.has(sp.imported)) {
+          problems.push(`${norm}:${sp.line} imports '${sp.imported}' from ${imp.source}, which does not export it`);
+        }
+      }
+      checkModule(targetRel);
+    }
+  }
+  const modAll = new Set(BROWSER);
+  info.declared.forEach(x => modAll.add(x));
+  pageWindowGlobals.forEach(x => modAll.add(x));
+  for (const [name, line] of info.calls) {
+    if (!modAll.has(name) && !info.guarded.has(name))
+      problems.push(`${norm}:${line} calls ${name}(), which is not imported or defined in this module`);
+  }
+  const modGlobals = new Set(BROWSER);
+  info.programNames.forEach(x => modGlobals.add(x));
+  info.top.forEach(([x]) => modGlobals.add(x));
+  info.windowAssigned.forEach(x => modGlobals.add(x));
+  pageWindowGlobals.forEach(x => modGlobals.add(x));
+  for (const [name, line] of info.refs) {
+    if (!modGlobals.has(name) && !info.guarded.has(name))
+      problems.push(`${norm}:${line} reads ${name}, which isn't imported or in scope in this module`);
+  }
+}
+
+const libDir = path.join(STATIC, "lib");
+if (fs.existsSync(libDir)) {
+  for (const f of fs.readdirSync(libDir).filter(x => x.endsWith(".js")).sort()) {
+    checkModule(`lib/${f}`);
+  }
+}
+
 for (const html of fs.readdirSync(STATIC).filter(f => f.endsWith(".html")).sort()) {
   const txt = fs.readFileSync(path.join(STATIC, html), "utf8");
-  const scripts = [...txt.matchAll(/<script[^>]*\ssrc="([\w.\-]+\.js)(?:\?[^"]*)?"/g)].map(m => m[1])
-    .filter(s => fs.existsSync(path.join(STATIC, s)));
+  const scriptTags = [...txt.matchAll(/<script\b([^>]*)>/g)].map(m => {
+    const attrs = m[1];
+    const srcM = attrs.match(/\bsrc="((?:\/?[\w.\-]+\/)*[\w.\-]+\.js)(?:\?[^"]*)?"/);
+    if (!srcM) return null;
+    const rel = srcM[1].replace(/^\//, "");
+    if (!fs.existsSync(path.join(STATIC, rel))) return null;
+    return {file: rel, isModule: /\btype="module"/.test(attrs)};
+  }).filter(Boolean);
+
   let infos;
-  try { infos = scripts.map(s => [s, analyse(s)]); }
+  try { infos = scriptTags.map(t => [t.file, analyse(t.file, t.isModule), t.isModule]); }
   catch (e) { problems.push(`${html}: parse error ${e.message}`); continue; }
-  // 1. top-level clashes
+
+  const classicInfos = infos.filter(([, , isMod]) => !isMod);
+  const modInfos = infos.filter(([, , isMod]) => isMod);
+
+  // Collect window.X globals assigned by modules on this page (e.g. bridge.js)
+  const bridgedGlobals = new Set();
+  for (const [, info] of modInfos) info.windowAssigned.forEach(x => bridgedGlobals.add(x));
+  // Check page-level modules (allowing page-level window globals from classic scripts too)
+  const pageWinGlobals = new Set(bridgedGlobals);
+  for (const [, info] of classicInfos) info.windowAssigned.forEach(x => pageWinGlobals.add(x));
+  for (const [s] of modInfos) checkModule(s, pageWinGlobals);
+
+  // 1. top-level clashes across classic scripts on the page
   const seen = new Map();
-  for (const [s, info] of infos) {
+  for (const [s, info] of classicInfos) {
     for (const [name, kind] of info.top) {
       const prev = seen.get(name);
       const lexical = k => k === "const" || k === "let" || k === "class";
@@ -187,23 +302,24 @@ for (const html of fs.readdirSync(STATIC).filter(f => f.endsWith(".html")).sort(
       if (!prev) seen.set(name, {file: s, kind});
     }
   }
-  // 2. calls to names declared nowhere on the page
+  // 2. calls in classic scripts to names declared nowhere on the page
   const all = new Set(BROWSER);
-  for (const [, info] of infos) info.declared.forEach(x => all.add(x));
-  for (const [s, info] of infos)
+  bridgedGlobals.forEach(x => all.add(x));
+  for (const [, info] of classicInfos) info.declared.forEach(x => all.add(x));
+  for (const [s, info] of classicInfos)
     for (const [name, line] of info.calls)
       if (!all.has(name) && !info.guarded.has(name)) problems.push(`${html}: ${s}:${line} calls ${name}(), which nothing on the page defines`);
-  // 3. reads that no enclosing scope, page global or built-in provides
+  // 3. reads in classic scripts that no enclosing scope, page global, bridge or built-in provides
   const globals = new Set(BROWSER);
-  for (const [, info] of infos) {
+  bridgedGlobals.forEach(x => globals.add(x));
+  for (const [, info] of classicInfos) {
     info.programNames.forEach(x => globals.add(x));
     info.top.forEach(([x]) => globals.add(x));
   }
-  for (const [s, info] of infos) {
+  for (const [s, info] of classicInfos) {
     for (const [name, line] of info.refs) {
       if (globals.has(name) || info.guarded.has(name)) continue;
-      // a sloppy or window.X global assigned somewhere on the page (check 2's `declared` keeps those)
-      if (infos.some(([, o]) => o.assigned.has(name))) continue;
+      if (classicInfos.some(([, o]) => o.assigned.has(name))) continue;
       problems.push(`${html}: ${s}:${line} reads ${name}, which isn't in scope there (not declared in that function, ` +
         `the ones around it, or at the top level of the page's scripts)`);
     }
@@ -212,4 +328,4 @@ for (const html of fs.readdirSync(STATIC).filter(f => f.endsWith(".html")).sort(
 
 const uniq = [...new Set(problems)];
 if (uniq.length) { console.log(uniq.join("\n")); process.exit(1); }
-console.log(`OK: ${parsed.size} scripts across the pages`);
+console.log(`OK: ${parsed.size} scripts/modules across the pages (${checkedModules.size} ES modules checked)`);
