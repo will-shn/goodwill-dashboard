@@ -249,7 +249,7 @@ Completed the remaining roadmap and follow-up upgrades across backend and fronte
   - Automated checks: `tests/test_frontend.py` + `tests/run_all.py` (all 5 suites in one command).
 
 **Still pending user action:**
-- Run `make-shortcut.ps1` once to register the Windows Startup tray shortcut; optionally delete the legacy `finance-dashboard\cache\` folder in OneDrive; sign in to Wealthsimple when ready to verify live journal activities sync.
+- Run `make-shortcut.ps1` once to register the Windows Startup tray shortcut; sign in to Wealthsimple when ready to verify live journal activities sync.
 
 ### Done: Financials & DCF (December 2026)
 See the README section. Verified in the running app: MSFT, ENB.TO (SEC data, CAD risk-free) and SPY (refused as an ETF);
