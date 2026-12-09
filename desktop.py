@@ -59,6 +59,10 @@ SW_RESTORE = 9
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWCP_ROUND = 2
+DWMWCP_DONOTROUND = 1
+DWMWA_BORDER_COLOR = 34
+DWMWA_COLOR_DEFAULT = 0xFFFFFFFF
+DWMWA_COLOR_NONE = 0xFFFFFFFE
 
 
 def _port_open(host: str = "127.0.0.1", port: int = 8000) -> bool:
@@ -233,6 +237,20 @@ def _auto_hide_taskbar_edge() -> int | None:
         return ABE_BOTTOM
     except Exception:
         return None
+
+
+def _square_frame(hwnd: int, square: bool) -> None:
+    """Square corners and no 1px border while the window fills the screen. It's sized to the work area rather than
+    maximized by Windows (see _work_area_for_hwnd), so Windows 11 would otherwise keep a normal window's rounded
+    corners and border, leaving slivers of the desktop at the edges. Back to round with the border on restore."""
+    try:
+        dwm = ctypes.windll.dwmapi
+        corner = ctypes.c_int(DWMWCP_DONOTROUND if square else DWMWCP_ROUND)
+        dwm.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(corner), ctypes.sizeof(corner))
+        color = ctypes.c_uint(DWMWA_COLOR_NONE if square else DWMWA_COLOR_DEFAULT)
+        dwm.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), DWMWA_BORDER_COLOR, ctypes.byref(color), ctypes.sizeof(color))
+    except Exception:
+        pass
 
 
 def _work_area_for_hwnd(hwnd: int) -> tuple[int, int, int, int] | None:
@@ -419,6 +437,7 @@ class JsApi:
             u32 = ctypes.windll.user32
             if u32.IsZoomed(hwnd):
                 u32.ShowWindow(hwnd, SW_RESTORE)
+                _square_frame(hwnd, False)
                 self._maximized = False
                 state["maximized"] = False
                 return
@@ -427,6 +446,7 @@ class JsApi:
                 u32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
                 u32.SetWindowPos.restype = ctypes.c_int
                 u32.SetWindowPos(hwnd, 0, rx, ry, rw, rh, 0x0004 | 0x0040)  # SWP_NOZORDER | SWP_SHOWWINDOW
+                _square_frame(hwnd, False)
                 self._maximized = False
                 state["maximized"] = False
             else:
@@ -439,6 +459,7 @@ class JsApi:
                     u32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
                     u32.SetWindowPos.restype = ctypes.c_int
                     u32.SetWindowPos(hwnd, 0, ax, ay, aw, ah, 0x0004 | 0x0040)
+                    _square_frame(hwnd, True)
                     self._maximized = True
                     state["maximized"] = True
                 else:
