@@ -1935,9 +1935,12 @@ def released():
         out = [e for e in fresh("calendar", 1800, build_calendar)["events"]
                if e["importance"] != "l" and e["date"] >= start and _et_dt(e["date"], e["time"]) <= now]
         last = max((_et_dt(e["date"], e["time"]) for e in out), default=None)
+        # for 6 hours after a rate decision, rebuild every 2 minutes: the headlines with its new rate come in over
+        # the first 10-20 minutes (the FOMC, Dec 9 2026: a 2:01 build had none and was kept until 2:16)
+        decision = any(e.get("key") in _BANK_SEARCH and now - _et_dt(e["date"], e["time"]) < timedelta(hours=6) for e in out)
     except Exception:
-        last = None
-    data, s1 = saved(f"released-data:{last.isoformat() if last else ''}", 900, build_released_data)
+        last, decision = None, False
+    data, s1 = saved(f"released-data:{last.isoformat() if last else ''}", 120 if decision else 900, build_released_data)
     earn, s2 = saved("released-earn", 1800, build_released_earnings)
     items = sorted(data + earn, key=lambda r: r["at"], reverse=True)
     return {"items": items, "asOf": datetime.now(timezone.utc).isoformat(), "stale": s1 or s2}
