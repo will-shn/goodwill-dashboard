@@ -31,7 +31,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 import feeds
-from cache import fresh, saved, warm
+from cache import fresh, keep_good, saved, warm
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -1519,7 +1519,8 @@ def build_calendar() -> dict:
 
     keys = {e.get("key") for e in unique if e.get("key")}
     with ThreadPoolExecutor(max_workers=8) as pool:
-        values = dict(zip(keys, pool.map(_values, keys)))
+        # a source that fails this time keeps its last good numbers (up to 3 days) instead of blanking its releases
+        values = dict(zip(keys, pool.map(lambda k: keep_good(f"vals:{k}", _values(k), 3 * 86400), keys)))
     for e in unique:
         if e.get("feed"):  # the feed carries its own previous print and consensus
             continue
@@ -1711,7 +1712,10 @@ _MOVES = [("hike", r"\b(hikes?|raises?|increases?|lifts?|ups)\b"), ("cut", r"\b(
 def _rate_move(title: str | None) -> str | None:
     """'hike', 'cut' or 'hold' from a headline reporting a rate decision ("Bank of Canada hikes rates, says ..."),
     None for previews and anything unclear. Fills the gap until the official series has the new rate the next day."""
-    # about a rate: says "rate", or the move goes to a percentage ("Bank of Canada Hikes to 2.75%")
+    # about a rate: says "rate", or the move goes to a percentage ("Bank of Canada Hikes to 2.75%"). "As expected"
+    # reports the result ("Fed raises rates by 25 basis points, as expected"); a preview hedges otherwise.
+    if title:
+        title = re.sub(r"\b(as|was|were|in line with)( widely)? expect\w*", "", title, flags=re.I)
     if not title or _MOVE_HEDGE.search(title) or not re.search(r"\brates?\b|\bto \d[\d.]*\s?[¼½¾]?\s?(%|per ?cent)", title, re.I):
         return None
     found = [m for m, rx in _MOVES if re.search(rx, title, re.I)]
@@ -1735,6 +1739,9 @@ _BANK_RX = {
     "m:boe_rate": r"\b(bank of england|boe|bailey)\b",
     "m:jp_call": r"\b(bank of japan|boj|ueda)\b",
 }
+# what a decision's headline calls each bank, for the "<bank> raises rates" searches
+_BANK_SEARCH = {"us_rate": "Fed", "ca_rate": '"Bank of Canada"', "m:ecb_dfr": "ECB", "m:boe_rate": '"Bank of England"',
+                "m:jp_call": '"Bank of Japan"'}
 
 
 def _headline_rate(title: str, prev: float, key: str | None = None) -> float | None:
@@ -1753,6 +1760,9 @@ def _headline_rate(title: str, prev: float, key: str | None = None) -> float | N
     num = lambda n, f: float(n) + _FRAC.get(f or "", 0)  # noqa: E731
     # a previous "rate" that's an average (BoJ call rate 1.23%) can't anchor a step or a hold: only stated numbers count
     clean = abs(prev * 20 - round(prev * 20)) < 1e-6
+    # the ECB sets three rates and we track the deposit rate: its refinancing and lending rates are other numbers
+    if key == "m:ecb_dfr" and re.search(r"refinanc|\brefi\b|marginal lending|lending (facility|rate)", title, re.I):
+        return None
     bp = _BP_RX.search(title)
     step = (int(bp.group(1)) if bp.group(1) else 25 if bp.group(2).lower() == "quarter" else 50) / 100 if bp else None
     if m := _RANGE_RX.search(title):
@@ -1783,13 +1793,22 @@ def _rate_from_news(e: dict, at: datetime) -> tuple[str, int] | None:
     q = NEWS_QUERY.get(e.get("key") or "")
     query, words = q if q else (f'"{re.sub(r" rate decision$", "", e["name"], flags=re.I)}" rate',
                                 (re.sub(r" rate decision$", "", e["name"], flags=re.I).lower(),))
-    votes = []
+    votes, seen = [], set()
     # an approximate time (the BoJ's announcement has no fixed hour) may be after the first reports of it
     start = at - timedelta(hours=2) if "approx" in e["name"].lower() else at
+    # the release's own search finds stories about the decision, often without the number (the Fed, Dec 9 2026: 6
+    # headlines, none with one); "Fed raises rates" and the like find the ones that report it ("to 4%-4.25%",
+    # "by a quarter point"). Each headline must still name this bank and no other (_BANK_RX).
+    queries = [query] + ([f"{_BANK_SEARCH[e['key']]} {v} rates" for v in ("raises", "cuts", "holds")]
+                         if e.get("key") in _BANK_SEARCH else [])
     try:
-        for i in _parse_feed(query, "", limit=30):
-            if not i["published"] or not any(w in i["title"].lower() for w in words):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            feeds = list(pool.map(lambda q: _parse_feed(q, "", limit=40), queries))
+        for i in (i for f in feeds for i in f):
+            if not i["published"] or i["title"] in seen or not any(w in i["title"].lower() for w in words) \
+                    and e.get("key") not in _BANK_RX:
                 continue
+            seen.add(i["title"])
             if not start <= datetime.fromisoformat(i["published"]) <= at + timedelta(hours=18):
                 continue
             if (v := _headline_rate(i["title"], prev, e.get("key"))) is not None:

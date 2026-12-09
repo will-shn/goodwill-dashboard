@@ -920,7 +920,7 @@ def test_rate_decisions_read_for_each_central_bank():
         ("ECB cut 25", "m:ecb_dfr", "ECB rate decision", "2.25%", [
             "ECB cuts interest rates by 25 basis points",
             "ECB lowers deposit rate to 2%",
-            "European Central Bank cuts main refinancing rate to 2.15%",    # a different ECB rate: contradicts, dropped
+            "European Central Bank cuts main refinancing rate to 2.15%",    # a different ECB rate: not a vote
             "ECB trims rates again as inflation cools"], "2.00%"),
         ("ECB hold", "m:ecb_dfr", "ECB rate decision", "2.00%", [
             "ECB holds rates at 2%", "ECB keeps deposit rate unchanged at 2%", "Lagarde says ECB in good place as rates held"], "2.00%"),
@@ -947,6 +947,46 @@ def test_rate_decisions_read_for_each_central_bank():
             assert (got[0] if got else None) == want, (label, got)
     finally:
         srv._parse_feed = orig
+
+
+def test_fed_decision_found_through_broader_searches():
+    """The Fed, Dec 9 2026: its own search ('Fed "interest rate" decision') had 6 headlines, none with the number;
+    the "Fed raises rates" searches had "to 4%-4.25%" and "by a quarter point". "As expected" reports the result."""
+    from datetime import datetime, timedelta, timezone
+    import server as srv
+    assert srv._rate_move("Fed raises benchmark interest rates by 25 basis points, as expected") == "hike"
+    assert srv._rate_move("Fed expected to raise rates") is None
+    at = datetime(2026, 12, 9, 19, 0, tzinfo=timezone.utc)
+    pub = (at + timedelta(minutes=5)).isoformat()
+    feeds = {'Fed "interest rate" decision': ["The Fed raises interest rates as inflation remains stubbornly high",
+                                              "Key Takeaways From Fed Decision to Raise Interest Rates"],
+             "Fed raises rates": ["Fed raises rates to 4%-4.25% in unanimous vote", "Fed raises rates by 25 basis points",
+                                  "Fed Raises Interest Rates By Quarter Point, Forecasts Two Rate Hikes Next Year",
+                                  "Bank of Canada raises rates to 2.75%"]}          # another bank: not a vote
+    asked = []
+    orig = srv._parse_feed
+    srv._parse_feed = lambda q, *a, **k: asked.append(q) or [{"title": t, "published": pub} for t in feeds.get(q, [])]
+    try:
+        got = srv._rate_from_news({"key": "us_rate", "name": "FOMC rate decision", "prev": "4.00%"}, at)
+    finally:
+        srv._parse_feed = orig
+    assert got == ("4.25%", 3), got
+    assert {"Fed raises rates", "Fed cuts rates", "Fed holds rates"} <= set(asked)
+
+
+def test_a_failed_source_keeps_its_last_good_numbers():
+    """Merchandise trade, Dec 9 2026: a calendar built while Statistics Canada didn't answer showed the release as
+    "Out" with no numbers. keep_good serves the last good values instead (for up to max_age)."""
+    import cache
+    k = "test:keep_good"
+    cache.drop(k)
+    try:
+        assert cache.keep_good(k, ["4.5B", "5.7B", "2026-12-08"], 3600) == ["4.5B", "5.7B", "2026-12-08"]
+        assert cache.keep_good(k, None, 3600) == ["4.5B", "5.7B", "2026-12-08"]     # the fetch failed: last good
+        assert cache.keep_good(k, None, 0) is None                                  # too old to stand in
+        assert cache.keep_good(k, ["4.6B", "4.5B", "2027-01-08"], 3600)[0] == "4.6B"  # a new print replaces it
+    finally:
+        cache.drop(k)
 
 
 def test_versioned_static_injects_import_map_and_stamps_subfolders():

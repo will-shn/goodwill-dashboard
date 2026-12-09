@@ -67,6 +67,17 @@ def _emptyish(v) -> bool:
     return False
 
 
+def keep_good(key: str, value, max_age: float):
+    """`value`, saved as `key`'s last good copy; or, when it's empty (a failed upstream fetch), the last good copy if
+    it's under `max_age` seconds old. For one source inside a bigger build, which _build's check can't see (a calendar
+    built while Statistics Canada was down kept every other release and lost that one's numbers)."""
+    if not _emptyish(value):
+        _build(key, lambda: value, 0)
+        return value
+    old = _get(key)
+    return old[1] if old and not _emptyish(old[1]) and time.time() - old[0] < max_age else value
+
+
 def _build(key: str, build, ttl: float):
     value = build()
     now = time.time()
