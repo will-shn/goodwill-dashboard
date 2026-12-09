@@ -279,7 +279,7 @@ export function openRelease(e) {
     e.forecastMore ? `<div class="wide"><span>Also expected</span><b>${esc(e.forecastMore)}</b></div>` : "",
     `<div><span>${e.actual != null || relAt(e) <= Date.now() ? "Released" : "Scheduled"}</span><b>${esc(new Date(e.date + "T12:00").toLocaleDateString("en-CA", {weekday: "short", month: "short", day: "numeric"}))}${e.time ? " · " + esc(e.time) + " ET" : ""}</b></div>`,
   ].join("");
-  $("rmChart").innerHTML = "";
+  $("rmChart").innerHTML = ""; $("rmNote").textContent = "";  // not the last release's footer while this one loads
   m.hidden = false;
   requestAnimationFrame(() => m.classList.add("show"));
   loadRelease();
@@ -303,7 +303,7 @@ export async function loadRelease() {
   } catch (err) {
     if (RM.e !== e) return;
     $("rmSub").textContent = "Couldn't load history" + (err && err.message ? ": " + err.message : "");
-    $("rmChart").innerHTML = "";
+    $("rmChart").innerHTML = ""; $("rmNote").textContent = "";
   }
 }
 export function drawRelease(anim) {
