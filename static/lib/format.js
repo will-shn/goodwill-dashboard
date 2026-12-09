@@ -92,16 +92,22 @@ export const getJSON = url => fetch(url).then(r => {
     const dt = new Date(Number(cachedTs));
     if (!isNaN(dt)) u.textContent = "as of " + dt.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
   }
-  return r.json();
+  // the service worker's saved copy (it fetches a new one meanwhile): how old, so refetchIfStale can ask again
+  return r.json().then(d => {
+    if (cachedTs && d && typeof d === "object") Object.defineProperty(d, "savedAge", {value: Date.now() - Number(cachedTs)});
+    return d;
+  });
 });
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
-// The slow endpoints answer at once with their last saved copy ("stale": true) while the server refreshes it; ask
-// again a few seconds later for the new one (up to 8 times per loader, so a failing source can't loop forever).
+// The slow endpoints answer at once with their last saved copy ("stale": true) while the server refreshes it, and the
+// service worker answers with its own saved copy (savedAge) while it fetches a new one; either way, ask again a few
+// seconds later for the new one (up to 8 times per loader, so a failing source can't loop forever). Without the
+// second case a page opened after a restart kept the service worker's old copy until its next timed refresh.
 export const STALE_TRIES = {};
 export function refetchIfStale(d, name, again, wait = 6000) {
-  if (!d || !d.stale) { STALE_TRIES[name] = 0; return; }
+  if (!d || (!d.stale && !(d.savedAge > 60000))) { STALE_TRIES[name] = 0; return; }
   if ((STALE_TRIES[name] = (STALE_TRIES[name] || 0) + 1) <= 8) setTimeout(again, wait);
 }
 export function ago(iso) {
