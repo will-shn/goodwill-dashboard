@@ -1318,7 +1318,8 @@ export const TChart = (() => {
     const groups = [["On the price chart", k => IND[k].kind !== "pane"], ["In a pane below", k => IND[k].kind === "pane"]];
     const count = k => S.studies.filter(s => s.key === k).length;
     const render = () => groups.map(([h, f]) => `<h4>${h}</h4>` + Object.keys(IND).filter(f).map(k =>
-      `<button class="tc-item" data-add="${k}" data-q="${esc((IND[k].name + " " + IND[k].short).toLowerCase())}"><span>${esc(IND[k].name)}</span><span class="tc-cnt">${count(k) ? "✓" + (count(k) > 1 ? " ×" + count(k) : "") : ""}</span></button>`).join("")).join("");
+      // a click turns an indicator on, or off (every copy) when it's on; "+" adds another copy with its own settings
+      `<button class="tc-item${count(k) ? " on" : ""}" data-add="${k}" data-q="${esc((IND[k].name + " " + IND[k].short).toLowerCase())}" title="${count(k) ? "Remove" + (count(k) > 1 ? " all " + count(k) : "") : "Add"}"><span>${esc(IND[k].name)}</span><span class="tc-cnt">${count(k) ? "✓" + (count(k) > 1 ? " ×" + count(k) : "") : ""}${count(k) && k !== "vol" ? `<span class="tc-more" data-more="${k}" role="button" title="Add another ${esc(IND[k].name)} with its own settings">+</span>` : ""}</span></button>`).join("")).join("");
     showPop(anchor, `<input class="tc-in" type="search" placeholder="Search indicators" data-iq><div data-list>${render()}</div>`);
     const inp = pop.querySelector("[data-iq]"), list = pop.querySelector("[data-list]");
     inp.focus();
@@ -1329,9 +1330,10 @@ export const TChart = (() => {
     };
     pop.oninput = filter;
     pop.onclick = e => {
-      const b = e.target.closest("[data-add]");
+      const more = e.target.closest("[data-more]"), b = e.target.closest("[data-add]");
       if (!b) return;
-      addStudy(b.dataset.add);
+      if (more || !count(b.dataset.add)) addStudy(b.dataset.add);
+      else removeStudies(b.dataset.add);
       list.innerHTML = render(); filter();
     };
   }
@@ -1339,6 +1341,10 @@ export const TChart = (() => {
     if (key === "vol" && S.studies.some(s => s.key === "vol")) return;
     const st = {key, p: defaults(key), color: nextColor(S.studies.map(s => s.color).filter(Boolean))};
     S.studies.push(st); calc(S.studies.length - 1);
+    save(); buildLegend(); schedule();
+  }
+  function removeStudies(key) {
+    for (let k = S.studies.length - 1; k >= 0; k--) if (S.studies[k].key === key) { S.studies.splice(k, 1); OUT.splice(k, 1); }
     save(); buildLegend(); schedule();
   }
   function removeStudy(k) { S.studies.splice(k, 1); OUT.splice(k, 1); save(); buildLegend(); closePop(); schedule(); }

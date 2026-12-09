@@ -1161,7 +1161,9 @@ table.scr td.acts button{width:22px;height:22px;border-radius:50%;border:1px sol
 .tc-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;text-align:left;padding:6px 8px;border-radius:7px;cursor:pointer}
 .tc-item:hover{background:var(--chip)}
 .tc-item > span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tc-cnt{color:var(--accent);font-size:12px;white-space:nowrap}
+.tc-cnt{color:var(--accent);font-size:12px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.tc-more{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;color:var(--muted);font-size:15px;line-height:1}
+.tc-more:hover{background:var(--card-solid);color:var(--text)}
 .tc-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
 .tc-x{border:0;background:none;color:var(--text-2);cursor:pointer;width:22px;height:22px;display:grid;place-items:center;padding:0}
 .tc-x svg{width:14px;height:14px}
