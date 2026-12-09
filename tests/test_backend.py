@@ -836,6 +836,15 @@ def test_extended_hours_shown_only_where_the_ticker_traded():
     assert len(df) == 3 and not any(mask)
 
 
+def test_after_hours_badge_hidden_when_nothing_traded():
+    """SUNB: Yahoo's after-hours price is the 4 p.m. close at +0.00% when nothing traded after hours; no badge then."""
+    import server as srv
+    info = {"postMarketPrice": 83.81, "postMarketChange": 0.0, "postMarketChangePercent": 0.0, "regularMarketPrice": 83.81}
+    assert srv._extended("POSTPOST", info, None) is None
+    moved = {**info, "postMarketPrice": 89.18, "postMarketChange": -6.94, "postMarketChangePercent": -7.22, "regularMarketPrice": 96.12}
+    assert srv._extended("POSTPOST", moved, None)["price"] == 89.18
+
+
 def test_versioned_static_injects_import_map_and_stamps_subfolders():
     import asyncio
     import json

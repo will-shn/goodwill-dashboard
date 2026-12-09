@@ -186,6 +186,9 @@ def _extended(state: str, info: dict, regular_time) -> dict | None:
     pre-market at 4 a.m., and over a weekend) as long as it traded after the regular close: it's still the latest
     trade, and after an evening earnings report it's the one that matters (LULU, Dec 8 2026: -7% at 8 p.m.)."""
     post = info.get("postMarketPrice")
+    # an after-hours price equal to the close with no change is the closing print carried over (SUNB): nothing traded
+    if post and not info.get("postMarketChange") and abs(post - (info.get("regularMarketPrice") or 0)) < 1e-9:
+        post = None
     if post and (state.startswith("POST") or state == "CLOSED"
                  and (_epoch(info.get("postMarketTime")) or 0) > (_epoch(regular_time) or 0)):
         return {"label": "After hours", "price": post, "pct": info.get("postMarketChangePercent")}
