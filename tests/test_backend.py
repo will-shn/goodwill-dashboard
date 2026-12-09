@@ -892,6 +892,63 @@ def test_rate_decision_read_from_agreeing_headlines():
     assert run(ok[:2] + ["Bank of Canada raises rate to 3%", "Bank of Canada raises rate to 3%"]) is None  # no clear majority
 
 
+def test_rate_decisions_read_for_each_central_bank():
+    """The Fed, ECB, BoE, BoJ and BoC, in the ways each decision is reported: the Fed as a range or a step (a lone
+    number may be the lower bound or AP's effective rate), the ECB's deposit rate (not its refinancing rate), the
+    BoJ against a call-rate average; headlines about another bank, previews and 2-to-1 splits don't decide it."""
+    from datetime import datetime, timedelta, timezone
+    import server as srv
+    AT = datetime(2026, 12, 9, 19, 0, tzinfo=timezone.utc)
+    CASES = [
+        # (label, key, name, prev, headlines, expected)
+        ("Fed hike 25 (range + quarter point)", "us_rate", "FOMC rate decision", "4.00%", [
+            "Fed raises interest rates by a quarter point to range of 4%-4.25%",
+            "Federal Reserve hikes rates by 25 basis points, signals more to come",
+            "Fed raises rates to 4.25% in first hike since 2023",           # ambiguous single number: ignored for the Fed
+            "Federal Reserve raises its key rate to about 4.1%",            # AP style, effective rate: ignored
+            "Bank of Canada holds rate steady",                              # another bank: ignored
+            "Fed expected to raise rates today",                              # preview: ignored
+            "Stocks fall after Fed raises rates by a quarter-percentage-point"], "4.25%"),
+        ("Fed cut 50", "us_rate", "FOMC rate decision", "5.50%", [
+            "Fed cuts interest rates by half a percentage point",
+            "Federal Reserve slashes rates by 50 basis points to 4.75%-5%",
+            "Fed lowers rates by a half point in first cut since 2020"], "5.00%"),
+        ("Fed hold", "us_rate", "FOMC rate decision", "4.50%", [
+            "Fed holds interest rates steady at 4.25%-4.5%",
+            "Federal Reserve keeps rates unchanged, sees two cuts this year",
+            "Fed leaves rates on hold as Powell stresses patience"], "4.50%"),
+        ("ECB cut 25", "m:ecb_dfr", "ECB rate decision", "2.25%", [
+            "ECB cuts interest rates by 25 basis points",
+            "ECB lowers deposit rate to 2%",
+            "European Central Bank cuts main refinancing rate to 2.15%",    # a different ECB rate: contradicts, dropped
+            "ECB trims rates again as inflation cools"], "2.00%"),
+        ("ECB hold", "m:ecb_dfr", "ECB rate decision", "2.00%", [
+            "ECB holds rates at 2%", "ECB keeps deposit rate unchanged at 2%", "Lagarde says ECB in good place as rates held"], "2.00%"),
+        ("BoE cut", "m:boe_rate", "Bank of England rate decision", "4.00%", [
+            "Bank of England cuts interest rates to 3.75%",
+            "BoE cuts Bank Rate by quarter point in 5-4 vote",
+            "Bank of England lowers rates to 3.75% as inflation eases",
+            "Fed holds rates as Bank of England cuts"], "3.75%"),            # names two banks: ignored
+        ("BoJ hike (avg previous 1.23%)", "m:jp_call", "Bank of Japan rate decision (approx. time)", "1.23%", [
+            "Bank of Japan raises rates to 1.5%, highest since 1995",
+            "BOJ hikes interest rates to 1.5%",
+            "Bank of Japan raises rates by 25 basis points"], "1.50%"),     # step from an average: not used
+        ("BoJ hold (avg previous 1.23%)", "m:jp_call", "Bank of Japan rate decision (approx. time)", "1.23%", [
+            "Bank of Japan keeps rates steady at 1.25%", "BOJ holds rates at 1.25%, Ueda signals patience", "BoJ leaves rates unchanged"], "1.25%"),
+        ("Split headlines: no answer", "ca_rate", "Bank of Canada rate decision", "2.50%", [
+            "Bank of Canada raises rate to 2.75%", "Bank of Canada raises rate to 3%", "Bank of Canada raises rate to 3%"], None),
+    ]
+    orig = srv._parse_feed
+    try:
+        for label, key, name, prev, heads, want in CASES:
+            feed = [{"title": t, "published": (AT + timedelta(minutes=10)).isoformat()} for t in heads]
+            srv._parse_feed = lambda *a, _f=feed, **k: _f
+            got = srv._rate_from_news({"key": key, "name": name, "prev": prev}, AT)
+            assert (got[0] if got else None) == want, (label, got)
+    finally:
+        srv._parse_feed = orig
+
+
 def test_versioned_static_injects_import_map_and_stamps_subfolders():
     import asyncio
     import json

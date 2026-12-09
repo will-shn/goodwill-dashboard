@@ -1723,36 +1723,59 @@ _NUM = r"(\d{1,2}(?:\.\d{1,3})?)\s?([¼½¾])?"
 _PCT = r"\s?(?:%|per ?cent|percent)"
 _RANGE_RX = re.compile(_NUM + r"\s?%?\s?(?:-|–|to)\s?" + _NUM + _PCT, re.I)         # "3.75%-4%", "2.5% to 2.75%"
 _TO_RX = re.compile(r"\b(?:to|at|hits?|of)\s" + _NUM + _PCT, re.I)                  # "raises key rate to 2.75%"
-_BP_RX = re.compile(r"\b(25|50|75|100)\s?(?:basis[- ]points?|bps?)\b|\b(quarter|half)[- ](?:percentage[- ])?point", re.I)
+# "25 basis points", "50-basis-point", "25bps", "a quarter point", "quarter-percentage-point", "half a percentage point"
+_BP_RX = re.compile(r"\b(25|50|75|100)[- ]?(?:basis[- ]points?|bps?)\b"
+                    r"|\b(quarter|half)(?:[- ]of)?(?: an?)?[- ](?:percentage[- ])?point", re.I)
+# which bank a headline is about: it must name the decision's bank and no other (the Fed's search also finds
+# "Bank of Canada holds rate" headlines, which would otherwise count as a Fed hold)
+_BANK_RX = {
+    "us_rate": r"\b(fed|federal reserve|fomc|powell|warsh)\b",
+    "ca_rate": r"\b(bank of canada|boc)\b",
+    "m:ecb_dfr": r"\b(ecb|european central bank|lagarde)\b",
+    "m:boe_rate": r"\b(bank of england|boe|bailey)\b",
+    "m:jp_call": r"\b(bank of japan|boj|ueda)\b",
+}
 
 
-def _headline_rate(title: str, prev: float) -> float | None:
+def _headline_rate(title: str, prev: float, key: str | None = None) -> float | None:
     """The new policy rate a decision headline reports: "... raises key interest rate to 2.75%", a range's upper bound
     ("Fed cuts rates to 3.75%-4%"), or the previous rate moved by "25 basis points" / "a quarter point" in the
-    headline's direction. A hold without a number is the previous rate. None for previews and anything unclear."""
+    headline's direction. A hold is the number it gives when that's close to the previous rate (the BoJ's previous is
+    the call rate's monthly average, 1.23% against a 1.25% target), else the previous rate. The Fed is a range, so a
+    lone number ("to 4.25%", AP's "to about 4.1%": lower bound or effective rate?) doesn't count for it.
+    None for previews and anything unclear."""
     move = _rate_move(title)
     if move is None:
         return None
+    if key in _BANK_RX and (not re.search(_BANK_RX[key], title, re.I)
+                            or any(re.search(rx, title, re.I) for k, rx in _BANK_RX.items() if k != key)):
+        return None
     num = lambda n, f: float(n) + _FRAC.get(f or "", 0)  # noqa: E731
+    # a previous "rate" that's an average (BoJ call rate 1.23%) can't anchor a step or a hold: only stated numbers count
+    clean = abs(prev * 20 - round(prev * 20)) < 1e-6
+    bp = _BP_RX.search(title)
+    step = (int(bp.group(1)) if bp.group(1) else 25 if bp.group(2).lower() == "quarter" else 50) / 100 if bp else None
     if m := _RANGE_RX.search(title):
         v = num(m.group(3), m.group(4))
-    elif m := _TO_RX.search(title):
+    elif key != "us_rate" and (m := _TO_RX.search(title)):
         v = num(m.group(1), m.group(2))
-    elif move == "hold":
+    elif move == "hold" and clean:
         v = prev
-    elif m := _BP_RX.search(title):
-        bp = int(m.group(1)) if m.group(1) else (25 if m.group(2).lower() == "quarter" else 50)
-        v = prev + (bp if move == "hike" else -bp) / 100
+    elif step and clean:
+        v = prev + (step if move == "hike" else -step)
     else:
         return None
-    # the number must agree with the headline's direction and be a plausible step from the previous rate
-    ok = {"hike": v > prev, "cut": v < prev, "hold": v == prev}[move] and abs(v - prev) <= 1.0
+    if move == "hold":
+        v = v if abs(v - prev) <= 0.15 else None
+        return None if v is None else round(v, 2)
+    # the number must agree with the headline's direction and step, and be a plausible move from the previous rate
+    ok = {"hike": v > prev, "cut": v < prev}[move] and abs(v - prev) <= 1.0 and (not step or abs(abs(v - prev) - step) < 0.13)
     return round(v, 2) if ok else None
 
 
 def _rate_from_news(e: dict, at: datetime) -> tuple[str, int] | None:
     """A rate decision's new rate on the day, before the official series has it (the day after): the value most of
-    today's headlines report, when at least two agree and no more than a third say something else (BoC, Dec 9 2026:
+    today's headlines report, when at least two agree and under a third say something else (BoC, Dec 9 2026:
     a dozen outlets with "to 2.75%" within 20 minutes of the 9:45 announcement). Returns ("2.75%", headline count)."""
     prev = _num(e.get("prev"))
     if prev is None:
@@ -1761,20 +1784,22 @@ def _rate_from_news(e: dict, at: datetime) -> tuple[str, int] | None:
     query, words = q if q else (f'"{re.sub(r" rate decision$", "", e["name"], flags=re.I)}" rate',
                                 (re.sub(r" rate decision$", "", e["name"], flags=re.I).lower(),))
     votes = []
+    # an approximate time (the BoJ's announcement has no fixed hour) may be after the first reports of it
+    start = at - timedelta(hours=2) if "approx" in e["name"].lower() else at
     try:
         for i in _parse_feed(query, "", limit=30):
             if not i["published"] or not any(w in i["title"].lower() for w in words):
                 continue
-            if not at <= datetime.fromisoformat(i["published"]) <= at + timedelta(hours=18):
+            if not start <= datetime.fromisoformat(i["published"]) <= at + timedelta(hours=18):
                 continue
-            if (v := _headline_rate(i["title"], prev)) is not None:
+            if (v := _headline_rate(i["title"], prev, e.get("key"))) is not None:
                 votes.append(v)
     except Exception:
         return None
     if not votes:
         return None
     v, n = Counter(votes).most_common(1)[0]
-    return (f"{v:.2f}%", n) if n >= 2 and n * 3 >= len(votes) * 2 else None
+    return (f"{v:.2f}%", n) if n >= 2 and n * 3 > len(votes) * 2 else None
 
 
 def build_released_data() -> list[dict]:
