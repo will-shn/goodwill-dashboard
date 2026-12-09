@@ -1003,6 +1003,30 @@ def test_assistant_reads_todays_news_for_a_ticker():
     assert "get_ticker_news" in {t["name"] for t in chat.GEMINI_TOOLS} and "get_ticker_news" in chat.SYSTEM_BASE
 
 
+def test_assistant_searches_news_on_any_topic():
+    """'What did the Fed chair say today?' or 'HBM memory prices' aren't about one ticker: search_news runs the News
+    page's Google News search for the words given, over 1-7 days (default 2), newest first, repeats dropped."""
+    import json
+    import chat
+    import newsfeed
+    asked = []
+    found = [{"title": "Memory prices climb", "source": "Bloomberg", "published": "2026-12-09T15:00:00+00:00"},
+             {"title": "HBM supply tight", "source": "TrendForce", "published": "2026-12-09T18:00:00+00:00"},
+             {"title": "Memory prices climb!", "source": "Reuters", "published": "2026-12-09T14:00:00+00:00"}]
+    saved = newsfeed._gn
+    newsfeed._gn = lambda q, days=2, limit=40: asked.append((q, days)) or found
+    try:
+        d = json.loads(chat._run_tool("search_news", {"query": "HBM memory prices", "days": 30}, None)[0])
+        chat._run_tool("search_news", {"query": "Powell"}, None)
+        empty = json.loads(chat._run_tool("search_news", {"query": "  "}, None)[0])
+    finally:
+        newsfeed._gn = saved
+    assert asked == [("HBM memory prices", 7), ("Powell", 2)]
+    assert [h["source"] for h in d["headlines"]] == ["TrendForce", "Bloomberg"]
+    assert "error" in empty
+    assert "search_news" in {t["name"] for t in chat.GEMINI_TOOLS} and "search_news" in chat.SYSTEM_BASE
+
+
 def test_a_failed_source_keeps_its_last_good_numbers():
     """Merchandise trade, Dec 9 2026: a calendar built while Statistics Canada didn't answer showed the release as
     "Out" with no numbers. keep_good serves the last good values instead (for up to max_age)."""

@@ -63,6 +63,9 @@ SYSTEM_BASE = (
     "- When asked why a ticker moved, or about its news, catalysts or events, CALL get_ticker_news (with "
     "get_ticker_snapshot for the move itself) and explain the move from the dated headlines, naming the sources. If no "
     "headline explains it, say so plainly instead of offering generic reasons such as momentum or sentiment.\n"
+    "- For news about anything else (a person, central bank, sector, theme, commodity, country or event), or when "
+    "the ticker's headlines don't explain a move and a sector or macro story might, CALL search_news with focused "
+    "search words. Base the answer on the headlines returned, with their sources and times, not on memory.\n"
     "- Be direct, quantitative, and well-structured with clear numbers and bullets. Never fabricate prices or metrics. "
     "Reminder: you provide analytical research, not personalized investment advice."
 )
@@ -158,6 +161,7 @@ TOOL_LABELS = {
     "get_cftc_cot": "Fetching CFTC COT Positioning",
     "get_ticker_snapshot": "Fetching Ticker & Analysts",
     "get_ticker_news": "Reading Today's News",
+    "search_news": "Searching the News",
     "get_sec_and_insiders": "Fetching SEC Filings & Insiders",
     "read_filing": "Reading the Filing",
     "get_peer_comps": "Fetching Peer Comps",
@@ -227,6 +231,22 @@ GEMINI_TOOLS = [
                 "symbol": {"type": "string", "description": "Ticker symbol, e.g. 'MU', 'RY.TO', 'BTC-USD'"}
             },
             "required": ["symbol"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "search_news",
+        "description": "Search Google News for any topic, person, event, sector or theme (not just one ticker): e.g. "
+                       "'Powell press conference', 'HBM memory prices', 'chip stocks rally', 'Bank of Canada rate "
+                       "decision', 'OPEC output'. Returns the latest headlines with source and time, newest first.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Search words, as you'd type them into Google News. "
+                                                           "Quote exact phrases, e.g. '\"Bank of Canada\" rate'."},
+                "days": {"type": "integer", "description": "How far back to look, 1-7 days (default 2)."},
+            },
+            "required": ["query"],
         },
     },
     {
@@ -652,6 +672,29 @@ def _ticker_news(sym: str) -> dict:
             "note": None if out else "No headlines in the last 3 days."}
 
 
+def _search_news(query: str, days: Any = None) -> dict:
+    """Google News for any topic (the News page's search): up to 20 headlines, newest first, repeats dropped."""
+    from zoneinfo import ZoneInfo
+    from newsfeed import _gn
+    try:
+        days = max(1, min(7, int(days or 2)))
+    except (TypeError, ValueError):
+        days = 2
+    et, seen, out = ZoneInfo("America/New_York"), set(), []
+    for i in sorted(_gn(query, days=days, limit=40), key=lambda i: i.get("published") or "", reverse=True):
+        key = re.sub(r"\W+", " ", (i.get("title") or "").lower()).strip()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        t = dt.datetime.fromisoformat(i["published"]) if i.get("published") else None
+        out.append({"title": i["title"], "source": i.get("source") or "",
+                    "published": t.astimezone(et).strftime("%a %b %d, %I:%M %p ET") if t else None})
+        if len(out) >= 20:
+            break
+    return {"query": query, "days": days, "now": dt.datetime.now(et).strftime("%a %b %d %Y, %I:%M %p ET"),
+            "headlines": out, "note": None if out else f"No headlines for this search in the last {days} days."}
+
+
 def _run_tool(name: str, args: dict[str, Any], ctx: dict | None) -> tuple[str, dict | None]:
     """Execute a dashboard data or UI action tool. Returns (json_result_str, optional_ui_action)."""
     args = args or {}
@@ -750,6 +793,12 @@ def _run_tool(name: str, args: dict[str, Any], ctx: dict | None) -> tuple[str, d
             if not sym:
                 return json.dumps({"error": "No symbol provided"}), None
             return _trim(_ticker_news(sym), 6000), None
+
+        if name == "search_news":
+            query = (args.get("query") or "").strip()[:200]
+            if not query:
+                return json.dumps({"error": "No search words provided"}), None
+            return _trim(_search_news(query, args.get("days")), 6000), None
 
         if name == "get_sec_and_insiders":
             sym = (args.get("symbol") or (ctx or {}).get("symbol") or "").strip().upper()
