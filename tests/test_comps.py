@@ -283,6 +283,40 @@ def test_assumptions_peers_default():
     assert a["peers"] == "", a.get("peers")
 
 
+# ---------------------------------------------------------------- debt schedule
+def test_debt_schedule_rolls_forward_and_drives_interest():
+    """Opening debt - the 10-K's principal due that fiscal year (never more than is owed) + new issuance = closing
+    debt; interest is the rate on the average balance, and closing debt, repayments and issuance feed the statements."""
+    _, wb = build_example_workbook(None)
+    ws = wb["MSFT_Model"]
+    rows = {k: find_row(ws, "C", label) for k, label in (
+        ("open", "Opening Debt (Short- & Long-Term):"), ("repay", "(-) Scheduled Principal Repayments:"),
+        ("issue", "(+) New Debt Issuance:"), ("close", "Closing Debt:"), ("avg", "Average Debt:"),
+        ("int", "Interest Expense (Average Debt x Rate):"), ("int_exp", "Interest Expense:"), ("lt", "Long-Term Debt:"),
+        ("st", "Short-Term Debt & Current Portion:"), ("cf", "Net Debt Issuance (Repayment):"),
+        ("issue_in", "New Debt Issuance:"), ("kd", "Interest Rate on Debt (Average Balance):"))}
+    c = next(col for col in "EFGHIJKLMNOP" if ws[f"{col}{rows['open']}"].value)  # first forecast column
+    p = chr(ord(c) - 1)
+    r = {k: ws[f"{c}{n}"].value for k, n in rows.items()}
+    assert r["open"] == f"={p}{rows['st']}+{p}{rows['lt']}"
+    assert r["repay"] == 0  # no SEC filing: nothing scheduled
+    assert r["issue"] == f"={c}{rows['issue_in']}"
+    assert r["close"] == f"=SUM({c}{rows['open']}:{c}{rows['issue']})"
+    assert r["avg"] == f"=AVERAGE({c}{rows['open']},{c}{rows['close']})" and r["int"] == f"={c}{rows['avg']}*{c}{rows['kd']}"
+    assert r["int_exp"] == f"={c}{rows['int']}" and r["lt"] == f"={c}{rows['close']}-{c}{rows['st']}"
+    assert r["cf"] == f"={c}{rows['repay']}+{c}{rows['issue']}"
+
+    # with the 10-K's maturity table, each forecast year repays the principal due in that fiscal year
+    import xlsx_model
+    from openpyxl import Workbook
+    dws = Workbook().active
+    dws.title = "MSFT_Debt"
+    due = xlsx_model._debt_sheet(dws, {"name": "Microsoft"}, {"periodEnd": "2026-06-30",
+                                                               "debt": {"y1": 2000.0, "y3": 500.0, "after": 40000.0}})
+    assert due == {2027: "'MSFT_Debt'!$E$7", 2029: "'MSFT_Debt'!$E$8"}, due
+    assert dws["E7"].value == 2000.0 and dws["E8"].value == 500.0
+
+
 # ---------------------------------------------------------------- bug found while checking Task 6
 def test_base_operating_revenue_only():
     # Yahoo stopped sending a "Total Revenue" row (Dec 2026); income statements carry "Operating Revenue" only

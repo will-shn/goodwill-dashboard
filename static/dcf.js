@@ -41,6 +41,14 @@ function matchVal(vals, d) {
 const lineKey = l => `${l.axis}|${l.member}`;
 function lineRow(l) { return F.sec?.axes?.[l.axis]?.rows.find(r => r.member === l.member); }
 
+// principal due in each forecast year (the 10-K's maturity table, matched by fiscal year), as the workbook's debt
+// schedule reads it from the Debt sheet; 0 where the filing gives none
+function maturities() {
+  const d = F.sec?.available ? F.sec.debt || {} : {}, pe = F.sec?.periodEnd ? +F.sec.periodEnd.slice(0, 4) : null;
+  const last = +F.fin.base.years.at(-1).slice(0, 4);
+  return [...Array(N).keys()].map(k => { const n = last + k + 1 - pe; return pe != null && n >= 1 && n <= 5 ? d["y" + n] ?? 0 : 0; });
+}
+
 // ---------- defaults from history
 function defaults() {
   const b = F.fin.base, B = b.lines, H = b.years.length, last = H - 1;
@@ -51,8 +59,9 @@ function defaults() {
   const g0 = clamp(cagr, -0.1, 0.3);
   const ca = i => B.ca[i] - B.cash[i] - B.ar[i] - B.inv[i], cl = i => B.cl[i] - B.ap[i] - B.debt_st[i];
   const flat = v => Array(N).fill(+v.toFixed(4));
-  const debtPrev = last > 0 ? B.debt_st[last - 1] + B.debt_lt[last - 1] : 0;
-  const kd = debtPrev > 0 ? clamp(B.int_exp[last] / debtPrev, 0, 0.15) : 0.05;
+  // interest rate on the average of opening and closing debt, as the debt schedule charges it
+  const debtAvg = last > 0 ? (B.debt_st[last - 1] + B.debt_lt[last - 1] + B.debt_st[last] + B.debt_lt[last]) / 2 : 0;
+  const kd = debtAvg > 0 ? clamp(B.int_exp[last] / debtAvg, 0, 0.15) : 0.05;
   const ky = last > 0 && B.cash[last - 1] > 0 ? clamp(B.int_inc[last] / B.cash[last - 1], 0, 0.08) : 0;
   const tax = clamp(rec(i => safe(B.tax[i], B.pretax[i])), 0, 0.35);
   const gp = i => B.rev[i] - B.cogs[i];
@@ -68,7 +77,8 @@ function defaults() {
     ar: flat(safe(B.ar[last], B.rev[last])), inv: flat(safe(B.inv[last], B.cogs[last])), oca: flat(safe(ca(last), B.rev[last])),
     ap: flat(safe(B.ap[last], B.cogs[last])), ocl: flat(safe(cl(last), B.rev[last])),
     div: flat(clamp(rec(i => safe(B.div[i], B.ni[i])), 0, 1.5)), buy: flat(clamp(rec(i => safe(B.buy[i], B.ni[i])), 0, 1.5)),
-    kd: flat(kd), ky: flat(ky), debt: flat(0),
+    // new debt: by default each year's maturities are refinanced, so debt stays flat
+    kd: flat(kd), ky: flat(ky), issue: maturities().map(v => +v.toFixed(1)),
   };
   const rf = F.fin.rf?.value ?? 0.045;
   const shares = F.fin.sharesOut ? F.fin.sharesOut / 1e6 : B.shares[last];
@@ -103,7 +113,8 @@ function defaultLineGrowth(l) {
 // ---------- the model (same formulas as the Excel workbook)
 const KEYS = ["rev", "cogs", "gp", "rnd", "sga", "oopex", "ebit", "da", "ebitda", "int_exp", "int_inc", "onop", "pretax", "tax",
   "mino", "ni", "shares", "eps", "sbc", "capex", "acq", "div", "buy", "cash", "ar", "inv", "oca", "tca", "ppe", "gwi", "onca",
-  "ta", "ap", "debt_st", "ocl", "tcl", "debt_lt", "oncl", "tl", "eq", "tle", "check", "nwc", "cfo", "cfi", "cff", "netchg", "cf_debt"];
+  "ta", "ap", "debt_st", "ocl", "tcl", "debt_lt", "oncl", "tl", "eq", "tle", "check", "nwc", "cfo", "cfi", "cff", "netchg", "cf_debt",
+  "ds_open", "ds_repay", "ds_issue", "ds_close"];
 // the exit EV / EBITDA in use: the peer median the source picks, or the typed multiple when that median is NM or
 // the comps aren't loaded (the workbook's G13: IF(ISNUMBER(CHOOSE(G16, LTM, NTM, H16)), ..., H16))
 const SRC_LABEL = {1: "peer median LTM", 2: "peer median NTM", 3: "typed"};
@@ -144,13 +155,18 @@ function compute(a) {
       build.total[i] = s + build.other[i];
     }
   }
+  const due = maturities();
+  for (let i = 0; i < H; i++) x.ds_close[i] = x.debt_st[i] + x.debt_lt[i];
   for (let i = H; i < T; i++) {
-    const k = i - H, d = key => D[key][k], p = key => x[key][i - 1];
+    const k = i - H, d = key => D[key]?.[k] ?? 0, p = key => x[key][i - 1];
+    // debt schedule: opening debt, less the principal due this year (never more than is owed), plus new issuance
+    x.ds_open[i] = p("debt_st") + p("debt_lt"); x.ds_repay[i] = -Math.min(x.ds_open[i], due[k]); x.ds_issue[i] = d("issue");
+    x.ds_close[i] = x.ds_open[i] + x.ds_repay[i] + x.ds_issue[i];
     x.rev[i] = build ? build.total[i] : p("rev") * (1 + d("growth"));
     x.cogs[i] = x.rev[i] * (1 - d("gm")); x.gp[i] = x.rev[i] - x.cogs[i];
     x.rnd[i] = x.rev[i] * d("rnd"); x.sga[i] = x.rev[i] * d("sga"); x.oopex[i] = x.rev[i] * d("oopex");
     x.ebit[i] = x.gp[i] - x.rnd[i] - x.sga[i] - x.oopex[i]; x.da[i] = x.rev[i] * d("da"); x.ebitda[i] = x.ebit[i] + x.da[i];
-    x.int_exp[i] = (p("debt_st") + p("debt_lt")) * d("kd"); x.int_inc[i] = p("cash") * d("ky"); x.onop[i] = 0;
+    x.int_exp[i] = (x.ds_open[i] + x.ds_close[i]) / 2 * d("kd"); x.int_inc[i] = p("cash") * d("ky"); x.onop[i] = 0;
     x.pretax[i] = x.ebit[i] - x.int_exp[i] + x.int_inc[i] + x.onop[i]; x.tax[i] = x.pretax[i] * d("tax"); x.mino[i] = 0;
     x.ni[i] = x.pretax[i] - x.tax[i] - x.mino[i]; x.shares[i] = p("shares"); x.eps[i] = safe(x.ni[i], x.shares[i]);
     x.sbc[i] = x.rev[i] * d("sbc"); x.capex[i] = x.rev[i] * d("capex"); x.acq[i] = x.rev[i] * d("acq");
@@ -158,10 +174,10 @@ function compute(a) {
     x.ar[i] = x.rev[i] * d("ar"); x.inv[i] = x.cogs[i] * d("inv"); x.oca[i] = x.rev[i] * d("oca");
     x.ppe[i] = p("ppe") + x.capex[i] - x.da[i]; x.gwi[i] = p("gwi") + x.acq[i]; x.onca[i] = p("onca");
     x.ap[i] = x.cogs[i] * d("ap"); x.debt_st[i] = p("debt_st"); x.ocl[i] = x.rev[i] * d("ocl");
-    x.debt_lt[i] = p("debt_lt") + d("debt"); x.oncl[i] = p("oncl");
+    x.debt_lt[i] = x.ds_close[i] - x.debt_st[i]; x.oncl[i] = p("oncl");
     x.nwc[i] = -((x.ar[i] + x.inv[i] + x.oca[i]) - (p("ar") + p("inv") + p("oca"))) + ((x.ap[i] + x.ocl[i]) - (p("ap") + p("ocl")));
     x.cfo[i] = x.ni[i] + x.da[i] + x.sbc[i] + x.nwc[i]; x.cfi[i] = -x.capex[i] - x.acq[i];
-    x.cf_debt[i] = d("debt"); x.cff[i] = x.cf_debt[i] - x.div[i] - x.buy[i]; x.netchg[i] = x.cfo[i] + x.cfi[i] + x.cff[i];
+    x.cf_debt[i] = x.ds_repay[i] + x.ds_issue[i]; x.cff[i] = x.cf_debt[i] - x.div[i] - x.buy[i]; x.netchg[i] = x.cfo[i] + x.cfi[i] + x.cff[i];
     x.cash[i] = p("cash") + x.netchg[i];
     x.tca[i] = x.cash[i] + x.ar[i] + x.inv[i] + x.oca[i]; x.ta[i] = x.tca[i] + x.ppe[i] + x.gwi[i] + x.onca[i];
     x.tcl[i] = x.ap[i] + x.debt_st[i] + x.ocl[i]; x.tl[i] = x.tcl[i] + x.debt_lt[i] + x.oncl[i];
@@ -280,7 +296,7 @@ function renderSegments() {
     html += `<section class="card"><div class="card-h"><h2>Debt</h2><span class="muted">${s.periodEnd} · $M</span></div><div class="debt-grid">
       ${mats.length ? `<div><div class="muted">Principal due</div><div class="kv">${mats.map(([k, v]) => `<div>${k}<b>${fm(v)}</b></div>`).join("")}</div></div>` : ""}
       <div><div class="muted">Balances</div><div class="kv">${other.map(([k, l]) => `<div>${l}<b>${fm(d[k])}</b></div>`).join("")}</div></div></div>
-      <div class="footnote">Set the net debt issuance driver from this schedule (negative to repay maturities). Finance leases are subtracted in the EV bridge; operating leases aren't, because their cost is already in EBIT.</div></section>`;
+      <div class="footnote">The model's debt schedule repays these maturities each year and adds the new debt issuance driver (by default the maturities are refinanced, so debt stays flat). Finance leases are subtracted in the EV bridge; operating leases aren't, because their cost is already in EBIT.</div></section>`;
   }
   html += `<div class="footnote src">Source: SEC EDGAR XBRL for ${esc(s.company)} (CIK ${s.cik}) · ${s.filings.map(f => `<a href="#" data-open="${esc(f.url)}">${esc(f.form)} ${esc(f.period)}</a>`).join(" · ")}</div>`;
   $("segBody").innerHTML = html;
@@ -301,7 +317,7 @@ const DRIVERS = [["growth", "Revenue growth"], ["gm", "Gross margin"], ["rnd", "
   ["capex", "Capex % revenue"], ["acq", "Acquisitions % revenue"], ["tax", "Effective tax rate"],
   ["ar", "Receivables % revenue"], ["inv", "Inventory % cost of revenue"], ["oca", "Other current assets % revenue"],
   ["ap", "Payables % cost of revenue"], ["ocl", "Other current liabilities % revenue"], ["div", "Dividends % net income"],
-  ["buy", "Buybacks % net income"], ["kd", "Interest rate on debt"], ["ky", "Interest yield on cash"], ["debt", "Net debt issuance ($M)"]];
+  ["buy", "Buybacks % net income"], ["kd", "Interest rate on debt (average balance)"], ["ky", "Interest yield on cash"], ["issue", "New debt issuance ($M)"]];
 function histRatio(key, x, i) {
   const p = k => x[k][i - 1];
   switch (key) {
@@ -310,9 +326,9 @@ function histRatio(key, x, i) {
     case "tax": return safe(x.tax[i], x.pretax[i]);
     case "inv": case "ap": return safe(x[key][i], x.cogs[i]);
     case "div": case "buy": return safe(x[key][i], x.ni[i]);
-    case "kd": return i ? safe(x.int_exp[i], p("debt_st") + p("debt_lt")) : null;
+    case "kd": return i ? safe(x.int_exp[i], (p("debt_st") + p("debt_lt") + x.debt_st[i] + x.debt_lt[i]) / 2) : null;
     case "ky": return i ? safe(x.int_inc[i], p("cash")) : null;
-    case "debt": return i ? x.debt_st[i] + x.debt_lt[i] - p("debt_st") - p("debt_lt") : null;
+    case "issue": return null;  // the statements report only the net change in debt
     default: return safe(x[key][i], x.rev[i]);
   }
 }
@@ -322,7 +338,7 @@ const inp = (attr, v, pctv = true) => `<input class="cell-in" ${attr} value="${v
 function renderInputs() {
   const o = F.out, a = F.a, H = o.H;
   $("drvTable").innerHTML = yearHead(o) + "<tbody>" + DRIVERS.map(([k, label]) => {
-    const isPct = k !== "debt";
+    const isPct = k !== "issue";
     const hist = [...Array(H).keys()].map(i => { const v = histRatio(k, o.x, i); return `<td>${v == null ? "" : isPct ? fp(v) : fm(v)}</td>`; }).join("");
     const fc = k === "growth" && a.lines.length
       ? [...Array(N).keys()].map(j => `<td class="fc">${fp(histRatio("growth", o.x, H + j))}</td>`).join("")
@@ -332,7 +348,7 @@ function renderInputs() {
   $("drvTable").querySelectorAll("input[data-d]").forEach(el => el.oninput = () => {
     const v = parseFloat(el.value);
     if (!isFinite(v)) return;
-    a.drivers[el.dataset.d][+el.dataset.j] = el.dataset.d === "debt" ? v : v / 100;
+    a.drivers[el.dataset.d][+el.dataset.j] = el.dataset.d === "issue" ? v : v / 100;
     save(); renderOutputs();
   });
   // revenue build growth inputs
@@ -414,6 +430,8 @@ function renderOutputs() {
     ["acq", "Acquisitions"], ["div", "Dividends"], ["buy", "Buybacks"], ["netchg", "Net change in cash", 1],
     ["h", "Balance sheet"], ["cash", "Cash & ST investments"], ["tca", "Total current assets"], ["ppe", "Net PP&E"], ["ta", "Total assets", 1],
     ["debt", "Total debt"], ["tl", "Total liabilities"], ["eq", "Total equity", 1], ["check", "Balance check"],
+    ["h", "Debt schedule"], ["ds_open", "Opening debt"], ["ds_repay", "Scheduled principal repayments"], ["ds_issue", "New debt issuance"],
+    ["ds_close", "Closing debt", 1], ["int_exp", "Interest expense (average debt × rate)"],
     ["h", "Unlevered free cash flow"], ["u:nopat", "NOPAT"], ["u:da", "Plus: D&A"], ["u:capex", "Less: capex"], ["u:nwc", "Change in working capital (cash effect)"],
     ["u:ufcf", "Unlevered FCF", 1], ["u:period", "Discount period"], ["u:pv", "PV of FCF", 1]];
   const colsN = H + N;
@@ -469,6 +487,9 @@ function load() {
   // a new fiscal year (a new 10-K) resets to fresh defaults; otherwise keep your edits
   if (saved && saved.lastFY === F.fin.base.years.at(-1)) {
     const d = F.defaults;
+    // models saved before the debt schedule had a net issuance driver: the same net change is that plus the maturities
+    if (saved.drivers?.debt && !saved.drivers.issue) saved.drivers.issue = saved.drivers.debt.map((v, k) => +(v + d.drivers.issue[k]).toFixed(1));
+    if (saved.drivers) delete saved.drivers.debt;
     F.a = {...d, ...saved, drivers: {...d.drivers, ...saved.drivers}, wacc: {...d.wacc, ...saved.wacc},
            tv: {...d.tv, ...saved.tv}, bridge: {...d.bridge, ...saved.bridge}, lineGrowth: {...saved.lineGrowth}};
     delete F.a.lastFY;

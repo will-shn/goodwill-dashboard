@@ -239,13 +239,13 @@ DRIVERS = {  # key: (label, history format, forecast format, unit)
     "ocl": ("Other Current Liabilities % Revenue:", PCT, PIN, "%"),
     "capex": ("Capital Expenditures % Revenue:", PCT, PIN, "%"), "acq": ("Acquisitions % Revenue:", PCT, PIN, "%"),
     "div": ("Dividends % Net Income:", PCT, PIN, "%"), "buy": ("Buybacks % Net Income:", PCT, PIN, "%"),
-    "debt": ("Net Debt Issuance (Repayment):", NUM, NUM, "$ M"),
-    "kd": ("Interest Rate on Debt (Beginning Balance):", PCT, PIN, "%"),
+    "issue": ("New Debt Issuance:", NUM, NUM, "$ M"),
+    "kd": ("Interest Rate on Debt (Average Balance):", PCT, PIN, "%"),
     "ky": ("Interest Yield on Cash (Beginning Balance):", PCT, PIN, "%"),
 }
 DRIVER_GROUPS = [("Income Statement:", ["growth", "gm", "rnd", "sga", "oopex", "da", "sbc", "tax"]),
                  ("Balance Sheet:", ["ar", "inv", "oca", "ap", "ocl"]),
-                 ("Cash Flow & Financing:", ["capex", "acq", "div", "buy", "debt", "kd", "ky"])]
+                 ("Cash Flow & Financing:", ["capex", "acq", "div", "buy", "issue", "kd", "ky"])]
 
 
 class Grid:
@@ -284,6 +284,8 @@ def build_workbook(fin: dict, sec: dict, a: dict, comps_data: dict | None = None
     seg = _sheet(wb.create_sheet(nm["seg"])) if sec.get("available") else None
     debt_ws = _sheet(wb.create_sheet(nm["debt"])) if sec.get("available") and sec.get("debt") else None
     refs = _statements(wb, fin, nm)
+    # principal due by fiscal year, from the 10-K's maturity table on the Debt sheet: {fiscal year: cell}
+    maturity = _debt_sheet(debt_ws, fin, sec) if debt_ws is not None else {}
 
     base = fin["base"]
     years = base["years"]
@@ -321,7 +323,9 @@ def build_workbook(fin: dict, sec: dict, a: dict, comps_data: dict | None = None
         ("ap",), ("debt_st",), ("ocl",), ("tcl",), ("debt_lt",), ("oncl",), ("tl",), ("eq",), ("tle",), ("check",),
         ("blank",), ("band", "Cash Flow Statement (Projected):"),
         ("cf_ni",), ("cf_da",), ("cf_sbc",), ("cf_nwc",), ("cfo",), ("cf_capex",), ("cf_acq",), ("cfi",),
-        ("cf_debt",), ("cf_div",), ("cf_buy",), ("cff",), ("netchg",)]
+        ("cf_debt",), ("cf_div",), ("cf_buy",), ("cff",), ("netchg",),
+        ("blank",), ("band", "Debt Schedule:"),
+        ("ds_open",), ("ds_repay",), ("ds_issue",), ("ds_close",), ("ds_avg",), ("ds_int",)]
     START = 15
     for n, item in enumerate(layout, start=START):
         if item[0] not in ("blank", "band", "grey", "hp"):
@@ -397,9 +401,10 @@ def build_workbook(fin: dict, sec: dict, a: dict, comps_data: dict | None = None
         "da": ratio("da", "rev"), "sbc": ratio("sbc", "rev"), "capex": ratio("capex", "rev"), "acq": ratio("acq", "rev"),
         "tax": ratio("tax", "pretax"), "ar": ratio("ar", "rev"), "inv": ratio("inv", "cogs"), "oca": ratio("oca", "rev"),
         "ap": ratio("ap", "cogs"), "ocl": ratio("ocl", "rev"), "div": ratio("div", "ni"), "buy": ratio("buy", "ni"),
-        "kd": lambda i: None if i == 0 else f"=IFERROR({R('int_exp', i)}/({prev('debt_st', i)}+{prev('debt_lt', i)}),0)",
+        "kd": lambda i: None if i == 0 else (f"=IFERROR({R('int_exp', i)}/AVERAGE({prev('debt_st', i)}+{prev('debt_lt', i)},"
+                                             f"{R('debt_st', i)}+{R('debt_lt', i)}),0)"),
         "ky": lambda i: None if i == 0 else f"=IFERROR({R('int_inc', i)}/{prev('cash', i)},0)",
-        "debt": lambda i: None if i == 0 else f"=({R('debt_st', i)}+{R('debt_lt', i)})-({prev('debt_st', i)}+{prev('debt_lt', i)})",
+        "issue": lambda i: None,  # the statements report the net change only (see the debt schedule's closing debt)
     }
     for k, (label, hfmt, ffmt, unit) in DRIVERS.items():
         vals = dr.get(k, [0.0] * N)
@@ -442,7 +447,7 @@ def build_workbook(fin: dict, sec: dict, a: dict, comps_data: dict | None = None
         lambda i: f"=IFERROR({R('ebitda', i)}/{R('rev', i)},0)", unit="%", italic=True, indent=1)
     row("int_exp", "Interest Expense:", NUM,
         lambda i: link("IS", ["Interest Expense Non Operating", "Interest Expense"], i, wrap="ABS({})", line="int_exp"),
-        lambda i: f"=({prev('debt_st', i)}+{prev('debt_lt', i)})*{d('kd', i)}")
+        lambda i: (f"={R('ds_int', i)}", BLACK))
     row("int_inc", "Interest Income:", NUM, lambda i: link("IS", ["Interest Income Non Operating", "Interest Income"], i, line="int_inc"),
         lambda i: f"={prev('cash', i)}*{d('ky', i)}")
     row("onop", "Other Income (Expense), Net:", NUM,
@@ -513,7 +518,7 @@ def build_workbook(fin: dict, sec: dict, a: dict, comps_data: dict | None = None
     row("tcl", "Total Current Liabilities:", TOT, lambda i: f"=SUM({R('ap', i)}:{R('ocl', i)})",
         lambda i: f"=SUM({R('ap', i)}:{R('ocl', i)})", bold=True, total=True)
     row("debt_lt", "Long-Term Debt:", NUM, lambda i: bs_link(["Long Term Debt"], i, "debt_lt"),
-        lambda i: f"={prev('debt_lt', i)}+{d('debt', i)}", indent=1)
+        lambda i: f"={R('ds_close', i)}-{R('debt_st', i)}", indent=1)
     row("oncl", "Other Non-Current Liabilities:", NUM,
         lambda i: f"={bs_total(['Total Liabilities Net Minority Interest'], i, 'tl')}-{R('tcl', i)}-{R('debt_lt', i)}",
         lambda i: f"={prev('oncl', i)}", indent=1)
@@ -536,11 +541,25 @@ def build_workbook(fin: dict, sec: dict, a: dict, comps_data: dict | None = None
     row("cf_capex", "Capital Expenditures:", NUM, None, lambda i: f"=-{R('capex', i)}", indent=1)
     row("cf_acq", "Acquisitions:", NUM, None, lambda i: f"=-{R('acq', i)}", indent=1)
     row("cfi", "Cash Flow from Investing:", TOT, None, lambda i: f"={R('cf_capex', i)}+{R('cf_acq', i)}", bold=True, total=True)
-    row("cf_debt", "Net Debt Issuance (Repayment):", NUM, None, lambda i: f"={d('debt', i)}", indent=1)
+    row("cf_debt", "Net Debt Issuance (Repayment):", NUM, None, lambda i: f"={R('ds_repay', i)}+{R('ds_issue', i)}", indent=1)
     row("cf_div", "Dividends:", NUM, None, lambda i: f"=-{R('div', i)}", indent=1)
     row("cf_buy", "Share Buybacks:", NUM, None, lambda i: f"=-{R('buy', i)}", indent=1)
     row("cff", "Cash Flow from Financing:", TOT, None, lambda i: f"=SUM({R('cf_debt', i)}:{R('cf_buy', i)})", bold=True, total=True)
     row("netchg", "Net Change in Cash:", DOL, None, lambda i: f"={R('cfo', i)}+{R('cfi', i)}+{R('cff', i)}", bold=True, total=True)
+
+    # ---------- debt schedule: opening debt, less the principal the 10-K says falls due that year (never more than is
+    # owed), plus new issuance (by default the maturities are refinanced, so debt stays flat); interest on the average
+    def repay(i):
+        ref = maturity.get(all_dates[i].year)
+        return (f"=-MIN({R('ds_open', i)},{ref})", GREEN) if ref else 0.0
+
+    row("ds_open", "Opening Debt (Short- & Long-Term):", NUM, None, lambda i: f"={prev('debt_st', i)}+{prev('debt_lt', i)}")
+    row("ds_repay", "(-) Scheduled Principal Repayments" + (" (10-K Maturities):" if maturity else ":"), NUM, None, repay, indent=1)
+    row("ds_issue", "(+) New Debt Issuance:", NUM, None, lambda i: f"={d('issue', i)}", indent=1)
+    row("ds_close", "Closing Debt:", TOT, lambda i: f"={R('debt_st', i)}+{R('debt_lt', i)}",
+        lambda i: f"=SUM({R('ds_open', i)}:{R('ds_issue', i)})", bold=True, total=True)
+    row("ds_avg", "Average Debt:", NUM, None, lambda i: f"=AVERAGE({R('ds_open', i)},{R('ds_close', i)})", indent=1)
+    row("ds_int", "Interest Expense (Average Debt x Rate):", NUM, None, lambda i: f"={R('ds_avg', i)}*{d('kd', i)}", indent=1)
 
     # ---------- revenue build
     if build is not None:
@@ -551,8 +570,6 @@ def build_workbook(fin: dict, sec: dict, a: dict, comps_data: dict | None = None
     _wacc_sheet(wacc, fin, a, nm)
     if seg is not None:
         _segments_sheet(seg, fin, sec)
-    if debt_ws is not None:
-        _debt_sheet(debt_ws, fin, sec)
     _cover(cover, fin, sec, a, wb, nm)
     buf = io.BytesIO()
     wb.save(buf)
@@ -997,8 +1014,10 @@ def _segments_sheet(ws, fin, sec):
         c.hyperlink = f["url"]
 
 
-def _debt_sheet(ws, fin, sec):
+def _debt_sheet(ws, fin, sec) -> dict:
+    """Writes the Debt sheet; returns {fiscal year: cell} for the principal due in each of the next five years."""
     dbt = sec["debt"]
+    due = {}
     _title(ws, f"{fin['name']} - Debt Schedule", fin,
            f" · XBRL Company Facts (SEC EDGAR) for the Period Ending {sec['periodEnd']}")
     _widths(ws, A=2.7, B=2.7, C=55.7, D=12.7, E=15.7)
@@ -1014,6 +1033,7 @@ def _debt_sheet(ws, fin, sec):
             _put(ws, f"C{r}", f"FY{end.year + n}:", indent=1)
             _put(ws, f"D{r}", "$ M", italic=True, align="center")
             _put(ws, f"E{r}", dbt[k], NUM, color=BLUE, align="right")
+            due[end.year + n] = f"{_q(ws.title)}$E${r}"
             r += 1
     if "after" in dbt:
         _put(ws, f"C{r}", f"Thereafter (FY{end.year + 6}+):", indent=1)
@@ -1036,8 +1056,10 @@ def _debt_sheet(ws, fin, sec):
             _put(ws, f"E{r}", dbt[k], NUM, color=BLUE, align="right")
             r += 1
     r += 1
-    _put(ws, f"C{r}", "The model holds short-term debt flat and moves long-term debt by the net issuance driver; use this "
-                      "schedule to set that driver (e.g. negative values to repay maturities).", italic=True)
+    _put(ws, f"C{r}", "The model's debt schedule repays these maturities each year and adds the New Debt Issuance driver "
+                      "(by default the maturities are refinanced). Maturities are principal, so they can differ from the "
+                      "carrying value on the balance sheet.", italic=True)
+    return due
 
 
 def _cover(ws, fin, sec, a, wb, nm):
