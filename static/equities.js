@@ -153,7 +153,7 @@ async function loadChart(animate = true) {
   try {
     const data = await getJSON(`/api/history?symbol=${encodeURIComponent(i.symbol)}&range=${E.range}`);
     if (token !== chartToken) return;
-    drawChart($("chart"), $("tip"), data.points, {name: i.name || i.symbol, title: `${i.name || i.symbol} · ${E.range}`, volume: false, baseline: E.range === "1D" ? i.prev : null, intraday: ["1D", "5D"].includes(E.range), oneDay: E.range === "1D",
+    drawChart($("chart"), $("tip"), data.points, {name: i.name || i.symbol, title: `${i.name || i.symbol} · ${E.range}`, volume: false, baseline: E.range === "1D" ? i.prev : null, intraday: ["1D", "5D"].includes(E.range), oneDay: E.range === "1D", sessionEnd: data.sessionEnd,
       animate, live: E.range === "1D" && marketOpen(), decimals: i.price < 10 ? 4 : 2});
     const p = data.points;
     E.rangeChange = p.length > 1 ? {symbol: i.symbol, range: E.range, pct: (p.at(-1).c / p[0].c - 1) * 100} : null;

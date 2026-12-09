@@ -671,7 +671,7 @@ def history(symbol: str, range: str = "1M"):
     sym = f"m:{mid}" if mid else resolve(symbol)
 
     def load():
-        lines = {}
+        lines, session_end = {}, None
         if mid:
             full = daily_df(sym)
             if full.empty:
@@ -709,13 +709,21 @@ def history(symbol: str, range: str = "1M"):
                 df = df[df.index >= pd.Timestamp(date.today() - timedelta(days=5 * 365))]
         else:
             period, interval = RANGES[range]
-            df = yf.Ticker(sym).history(period=period, interval=interval)
+            tk = yf.Ticker(sym)
+            df = tk.history(period=period, interval=interval)
+            if range == "1D":
+                # the regular session's real end, for the 1D chart's x-axis: ^TNX trades 8:20 a.m.-3 p.m. New York
+                # time, which the chart's old 9:30-or-24-hours guess drew across a 24-hour axis
+                try:
+                    session_end = _epoch(tk.history_metadata["currentTradingPeriod"]["regular"]["end"])
+                except Exception:
+                    session_end = None
             if u := cdr_under(sym):
                 df = cdr_extend(df, yf.Ticker(u).history(period=period, interval=interval), u)
         df = df.dropna(subset=["Close"])
         points = [{"t": ts.isoformat(), "c": round(float(c), 4), "v": _clean(v)}
                   for ts, c, v in zip(df.index, df["Close"], df.get("Volume", pd.Series(0, index=df.index)))]
-        return {"points": points, "lines": lines}
+        return {"points": points, "lines": lines, **({"sessionEnd": session_end * 1000} if session_end else {})}
 
     data = cached(f"h:{sym}:{range}", 60, load)
     return {"symbol": symbol, "range": range, **data}

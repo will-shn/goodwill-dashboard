@@ -238,7 +238,7 @@ async function loadChart(animate = true) {
 function drawHomeChart(animate = false) {
   if (!H.hist) return;
   const q = H.quote, oneDay = H.range === "1D" && q?.prev != null && !isRateQ();
-  drawChart($("cChart"), $("cTip"), H.hist.points, {height: 300, volume: true, name: H.quote?.name || H.symbol, title: `${H.quote?.name || H.symbol} · ${H.range}`, intraday: ["1D", "5D"].includes(H.range), oneDay: H.range === "1D", decimals: decQ(),
+  drawChart($("cChart"), $("cTip"), H.hist.points, {height: 300, volume: true, name: H.quote?.name || H.symbol, title: `${H.quote?.name || H.symbol} · ${H.range}`, intraday: ["1D", "5D"].includes(H.range), oneDay: H.range === "1D", sessionEnd: H.hist.sessionEnd, decimals: decQ(),
     baseline: oneDay ? q.prev : null, baselineLabel: oneDay ? "Prev. close " + pxQ(q.prev) : null,
     animate, live: H.range === "1D" && q?.marketState === "REGULAR"});
   showRangeChange();

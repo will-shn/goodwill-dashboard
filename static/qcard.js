@@ -105,7 +105,7 @@ function quoteCard(el, key, def) {
     if (!C.hist) return;
     const q = C.quote, name = C.bond?.name || q?.name || C.sym, oneDay = !ust() && C.range === "1D" && q?.prev != null && !isRate();
     drawChart($(id("Chart")), $(id("Tip")), C.hist.points, {height: 300, volume: !ust(), name, title: `${name} · ${C.range}`,
-      intraday: !ust() && ["1D", "5D"].includes(C.range), oneDay: !ust() && C.range === "1D", decimals: isRate() ? 3 : dec(),
+      intraday: !ust() && ["1D", "5D"].includes(C.range), oneDay: !ust() && C.range === "1D", sessionEnd: C.hist.sessionEnd, decimals: isRate() ? 3 : dec(),
       baseline: oneDay ? q.prev : null, baselineLabel: oneDay ? "Prev. close " + px(q.prev) : null,
       animate, live: !ust() && C.range === "1D" && q?.marketState === "REGULAR"});
     rangeChange();

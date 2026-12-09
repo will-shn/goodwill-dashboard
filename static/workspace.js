@@ -308,17 +308,17 @@ const TYPES = {
       const cfg = c.it.cfg;
       const [h, q] = await Promise.all([getJSON(`/api/history?symbol=${enc(cfg.symbol)}&range=${cfg.range}`),
         getJSON(`/api/quotes?symbols=${enc(cfg.symbol)}`).catch(() => null)]);
-      return {pts: h.points, q: q && q.items[0]};
+      return {pts: h.points, sessionEnd: h.sessionEnd, q: q && q.items[0]};
     },
     draw(c, anim) {
-      const cfg = c.it.cfg, {pts, q} = c.data;
+      const cfg = c.it.cfg, {pts, q, sessionEnd} = c.data;
       const last = pts.length ? pts.at(-1).c : null, first = pts.length ? pts[0].c : null;
       const price = q?.price ?? last, dec = decFor(cfg.symbol, price);
       const chg = cfg.range === "1D" ? q?.changePct : last != null && first ? (last / first - 1) * 100 : null;
       c.body.innerHTML = `<div class="wg-row"><span class="wg-price">${num(price, dec)}</span><span class="pill ${cls(chg)}">${pct(chg)}</span>
         <span class="muted">${esc(RANGE_LABEL[cfg.range] || cfg.range)}</span>${segHTML(PRICE_RANGES, cfg.range, "r")}</div>${chartBox(c)}`;
       drawChart(svgOf(c), tipOf(c), pts, {height: hOf(c), name: cfg.name || cfg.symbol, title: `${cfg.name || cfg.symbol} · ${cfg.range}`,
-        baseline: cfg.range === "1D" ? q?.prev : null, intraday: ["1D", "5D"].includes(cfg.range), oneDay: cfg.range === "1D",
+        baseline: cfg.range === "1D" ? q?.prev : null, intraday: ["1D", "5D"].includes(cfg.range), oneDay: cfg.range === "1D", sessionEnd,
         animate: anim, live: cfg.range === "1D" && marketOpen(), decimals: dec});
     },
     click(c, e) { const b = e.target.closest("[data-r]"); if (!b) return; c.it.cfg.range = b.dataset.r; saveState(); refresh(c, true); },

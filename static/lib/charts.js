@@ -14,13 +14,19 @@ export function drawChart(svg, tip, points, opts = {}) {
   const extra = (opts.lines || []).flatMap(l => l.values.filter(v => v != null));
   const lo = Math.min(...ys, base, ...extra), hi = Math.max(...ys, base, ...extra), span = hi - lo || 1;
   const volH = opts.volume ? 44 : 0;
-  // 1D: the x-axis is the whole trading day (9:30–16:00 ET for exchange hours, 24 h for crypto/futures), so early in
-  // the session the line fills the left part instead of a few bars being stretched across the chart
+  // 1D: the x-axis is the whole trading day, so early in the session the line fills the left part instead of a few
+  // bars being stretched across the chart. The day ends at opts.sessionEnd (ms; /api/history sends Yahoo's regular
+  // session end) when that falls within a day of the first bar; otherwise 9:30-16:00 ET for exchange hours, 24 h for
+  // crypto and futures.
   const ts = points.map(p => Date.parse(p.t));
   let tEnd = null;
   if (opts.oneDay && points.length > 1 && ts.every(Number.isFinite)) {
-    const open = new Date(ts[0]).toLocaleTimeString("en-US", {timeZone: "America/New_York", hour12: false, hour: "2-digit", minute: "2-digit"});
-    tEnd = Math.max(ts[0] + (open === "09:30" ? 6.5 : 24) * 3600e3, ts[ts.length - 1]);
+    const se = opts.sessionEnd;
+    if (se > ts[0] && se - ts[0] <= 24 * 3600e3) tEnd = Math.max(se, ts[ts.length - 1]);
+    else {
+      const open = new Date(ts[0]).toLocaleTimeString("en-US", {timeZone: "America/New_York", hour12: false, hour: "2-digit", minute: "2-digit"});
+      tEnd = Math.max(ts[0] + (open === "09:30" ? 6.5 : 24) * 3600e3, ts[ts.length - 1]);
+    }
   }
   const X = tEnd ? i => (ts[i] - ts[0]) / (tEnd - ts[0]) * W : i => i / Math.max(points.length - 1, 1) * W;
   const Y = v => pad + (1 - (v - lo) / span) * (H - volH - 2 * pad);
