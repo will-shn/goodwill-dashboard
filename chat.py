@@ -60,6 +60,9 @@ SYSTEM_BASE = (
     "- Whenever the user asks to change the chart, update DCF assumptions, screen stocks/ETFs/bonds, analyze yield "
     "curves/spreads, open Options Lab, swap peer comps, open a ticker/tab, or set a price alert, CALL the corresponding "
     "UI action tool.\n"
+    "- When asked why a ticker moved, or about its news, catalysts or events, CALL get_ticker_news (with "
+    "get_ticker_snapshot for the move itself) and explain the move from the dated headlines, naming the sources. If no "
+    "headline explains it, say so plainly instead of offering generic reasons such as momentum or sentiment.\n"
     "- Be direct, quantitative, and well-structured with clear numbers and bullets. Never fabricate prices or metrics. "
     "Reminder: you provide analytical research, not personalized investment advice."
 )
@@ -154,6 +157,7 @@ TOOL_LABELS = {
     "get_macro_liquidity": "Fetching US Liquidity & Macro",
     "get_cftc_cot": "Fetching CFTC COT Positioning",
     "get_ticker_snapshot": "Fetching Ticker & Analysts",
+    "get_ticker_news": "Reading Today's News",
     "get_sec_and_insiders": "Fetching SEC Filings & Insiders",
     "read_filing": "Reading the Filing",
     "get_peer_comps": "Fetching Peer Comps",
@@ -207,6 +211,20 @@ GEMINI_TOOLS = [
             "type": "object",
             "properties": {
                 "symbol": {"type": "string", "description": "Ticker symbol, e.g. 'NVDA', 'MU', 'RY.TO', 'BTC-USD'"}
+            },
+            "required": ["symbol"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "get_ticker_news",
+        "description": "Fetch the latest news headlines (last ~3 days, newest first, with source, time and a short summary "
+                       "where available) for a stock, ETF, crypto, FX or macro symbol. Use it to explain why a ticker "
+                       "moved today, or for any question about recent news, catalysts or events.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "symbol": {"type": "string", "description": "Ticker symbol, e.g. 'MU', 'RY.TO', 'BTC-USD'"}
             },
             "required": ["symbol"],
         },
@@ -592,6 +610,48 @@ def _trim(obj: Any, max_chars: int = 4500) -> str:
     return txt if len(txt) <= max_chars else txt[:max_chars] + "...(truncated)"
 
 
+def _ticker_news(sym: str) -> dict:
+    """Headlines for a symbol: Yahoo's feed for the ticker (what the quote page's news list shows) plus a Google News
+    search for the company, so a big move on the day is covered even when Yahoo's feed is behind. Newest first."""
+    from zoneinfo import ZoneInfo
+    import server as srv  # already loaded by uvicorn; imported here to avoid a circular import at startup
+    et = ZoneInfo("America/New_York")
+    items = list(srv.symbol_news(sym).get("items") or [])
+    if not sym.startswith("M:"):
+        ysym = srv.resolve(sym)
+        try:
+            info = srv.cached(f"info:{ysym}", 600, lambda: srv.yf.Ticker(ysym).info) if ysym != "CA10Y" else {}
+            name = (info.get("shortName") or info.get("longName") or "").split(",")[0].strip()
+            if name:
+                items += srv.cached(f"chat-news:{ysym}", 600, lambda: srv._parse_feed(f'"{name}" stock', "", limit=15))
+        except Exception:
+            pass
+
+    def when(i):
+        try:
+            t = dt.datetime.fromisoformat(str(i.get("published")).replace("Z", "+00:00"))
+            return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            return None
+
+    now, oldest, seen, out = dt.datetime.now(dt.timezone.utc), dt.datetime.min.replace(tzinfo=dt.timezone.utc), set(), []
+    for i in sorted(items, key=lambda i: when(i) or oldest, reverse=True):
+        key = re.sub(r"\W+", " ", (i.get("title") or "").lower()).strip()
+        t = when(i)
+        if not key or key in seen or (t and now - t > dt.timedelta(days=3)):
+            continue
+        seen.add(key)
+        row = {"title": i["title"], "source": i.get("source") or "",
+               "published": t.astimezone(et).strftime("%a %b %d, %I:%M %p ET") if t else None}
+        if i.get("summary"):
+            row["summary"] = i["summary"][:280]
+        out.append(row)
+        if len(out) >= 15:
+            break
+    return {"symbol": sym, "now": now.astimezone(et).strftime("%a %b %d %Y, %I:%M %p ET"), "headlines": out,
+            "note": None if out else "No headlines in the last 3 days."}
+
+
 def _run_tool(name: str, args: dict[str, Any], ctx: dict | None) -> tuple[str, dict | None]:
     """Execute a dashboard data or UI action tool. Returns (json_result_str, optional_ui_action)."""
     args = args or {}
@@ -684,6 +744,12 @@ def _run_tool(name: str, args: dict[str, Any], ctx: dict | None) -> tuple[str, d
             except Exception as e:
                 out["analysisError"] = _safe_err(e)
             return _trim(out, 4500), None
+
+        if name == "get_ticker_news":
+            sym = (args.get("symbol") or (ctx or {}).get("symbol") or "").strip().upper()
+            if not sym:
+                return json.dumps({"error": "No symbol provided"}), None
+            return _trim(_ticker_news(sym), 6000), None
 
         if name == "get_sec_and_insiders":
             sym = (args.get("symbol") or (ctx or {}).get("symbol") or "").strip().upper()

@@ -974,6 +974,35 @@ def test_fed_decision_found_through_broader_searches():
     assert {"Fed raises rates", "Fed cuts rates", "Fed holds rates"} <= set(asked)
 
 
+def test_assistant_reads_todays_news_for_a_ticker():
+    """MU, Dec 9 2026: asked why MU rose 11%, the assistant had no news tool and offered generic reasons. get_ticker_news
+    merges Yahoo's feed with a Google News search for the company: newest first, repeats and old stories dropped."""
+    from datetime import datetime, timedelta, timezone
+    import json
+    import chat
+    import server as srv
+    now = datetime.now(timezone.utc)
+    iso = lambda h: (now - timedelta(hours=h)).isoformat()
+    yahoo = [{"title": "Micron's stock is bouncing back", "source": "MarketWatch", "published": iso(1), "summary": "x" * 500},
+             {"title": "Micron Q4 preview", "source": "Zacks", "published": iso(30)},
+             {"title": "Micron old story", "source": "Zacks", "published": iso(24 * 5)}]
+    google = [{"title": "Micron Stock Soars as Buyback Restriction Expires", "source": "GuruFocus", "published": iso(2)},
+              {"title": "Micron's stock is bouncing back!", "source": "MarketWatch", "published": iso(1)}]  # a repeat
+    saved = srv.symbol_news, srv._parse_feed, srv.cached
+    srv.symbol_news = lambda s: {"items": yahoo}
+    srv._parse_feed = lambda q, *a, **k: google if q == '"Micron Technology" stock' else []
+    srv.cached = lambda k, ttl, fn: {"shortName": "Micron Technology, Inc."} if k.startswith("info:") else fn()
+    try:
+        out, action = chat._run_tool("get_ticker_news", {"symbol": "mu"}, None)
+    finally:
+        srv.symbol_news, srv._parse_feed, srv.cached = saved
+    d = json.loads(out)
+    assert action is None and d["symbol"] == "MU"
+    assert [h["source"] for h in d["headlines"]] == ["MarketWatch", "GuruFocus", "Zacks"], d["headlines"]
+    assert len(d["headlines"][0]["summary"]) == 280
+    assert "get_ticker_news" in {t["name"] for t in chat.GEMINI_TOOLS} and "get_ticker_news" in chat.SYSTEM_BASE
+
+
 def test_a_failed_source_keeps_its_last_good_numbers():
     """Merchandise trade, Dec 9 2026: a calendar built while Statistics Canada didn't answer showed the release as
     "Out" with no numbers. keep_good serves the last good values instead (for up to max_age)."""
