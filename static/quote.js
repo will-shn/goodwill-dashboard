@@ -119,7 +119,7 @@ async function loadChart(animate = true) {
       drawQuoteChart();
       return;
     }
-    const h = await getJSON(`/api/history?symbol=${encodeURIComponent(SYMBOL)}&range=${Q.range}`);
+    const h = await getJSON(`/api/history?symbol=${encodeURIComponent(SYMBOL)}&range=${Q.range}${Q.range === "1D" ? "&ext=1" : ""}`);  // 1D: with pre-market and after hours
     if (t !== chartToken) return;
     if (Q.range === "MAX") Q.maxHist = h;
     Q.hist = h; Q.animate = animate; drawQuoteChart();
@@ -247,7 +247,7 @@ function drawQuoteChart() {
                                          {name: "Bollinger lower", values: h.lines.bbLower, color: "#8e8e93", dash: true, animate: fresh("bb")});
   }
   const oneDay = Q.range === "1D" && d?.prev != null && !isRate();
-  drawChart($("chart"), $("tip"), h.points, {height: 320, volume: true, lines, name: d?.name || d?.symbol || "Price", title: `${d?.name || d?.symbol || "Price"} · ${Q.range}`, intraday: ["1D", "5D"].includes(Q.range), oneDay: Q.range === "1D", sessionEnd: h.sessionEnd, decimals: dec(),
+  drawChart($("chart"), $("tip"), h.points, {height: 320, volume: true, lines, name: d?.name || d?.symbol || "Price", title: `${d?.name || d?.symbol || "Price"} · ${Q.range}`, intraday: ["1D", "5D"].includes(Q.range), oneDay: Q.range === "1D", sessionEnd: h.sessionEnd, postEnd: h.postEnd, decimals: dec(),
     baseline: oneDay ? d.prev : null, baselineLabel: oneDay ? "Prev. close " + px(d.prev) : null,
     animate: Q.animate, live: Q.range === "1D" && d?.marketState === "REGULAR"});
   Q.animate = false; Q.justAdded = null;

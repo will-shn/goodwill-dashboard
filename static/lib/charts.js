@@ -21,8 +21,10 @@ export function drawChart(svg, tip, points, opts = {}) {
   const ts = points.map(p => Date.parse(p.t));
   let tEnd = null;
   if (opts.oneDay && points.length > 1 && ts.every(Number.isFinite)) {
-    const se = opts.sessionEnd;
-    if (se > ts[0] && se - ts[0] <= 24 * 3600e3) tEnd = Math.max(se, ts[ts.length - 1]);
+    const se = opts.sessionEnd, pe = opts.postEnd;
+    // with extended hours (points flagged x), the day runs on to the end of after hours once there are bars past the close
+    if (pe > ts[0] && pe - ts[0] <= 24 * 3600e3 && se && ts[ts.length - 1] >= se) tEnd = Math.max(pe, ts[ts.length - 1]);
+    else if (se > ts[0] && se - ts[0] <= 24 * 3600e3) tEnd = Math.max(se, ts[ts.length - 1]);
     else {
       const open = new Date(ts[0]).toLocaleTimeString("en-US", {timeZone: "America/New_York", hour12: false, hour: "2-digit", minute: "2-digit"});
       tEnd = Math.max(ts[0] + (open === "09:30" ? 6.5 : 24) * 3600e3, ts[ts.length - 1]);
@@ -53,8 +55,23 @@ export function drawChart(svg, tip, points, opts = {}) {
   const lines = (opts.lines || []).map(l => `<path d="${path(l.values)}" fill="none" stroke="${l.color}" stroke-width="1.4" ${l.dash ? 'stroke-dasharray="4 3"' : ""} opacity=".9"
     ${(anim || l.animate) && !REDUCED && !l.dash ? 'pathLength="1" class="ln-draw ln-late"' : (anim || l.animate) && !REDUCED ? 'class="fade-late"' : ""}/>`).join("");
   const bottom = H - volH, lx = X(ys.length - 1), ly = Y(ys[ys.length - 1]);
+  // pre-market and after-hours stretches (points flagged x by /api/history?ext=1): a light band with its name on top
+  let ext = "";
+  if (tEnd && points.some(p => p.x)) {
+    for (let i = 0; i < points.length;) {
+      if (!points[i].x) { i++; continue; }
+      let j = i;
+      while (j + 1 < points.length && points[j + 1].x) j++;
+      const after = opts.sessionEnd && ts[i] >= opts.sessionEnd;
+      const x0 = Math.max(0, X(i) - (i ? (X(i) - X(i - 1)) / 2 : 0));
+      const x1 = after && opts.postEnd ? Math.min(W, (opts.postEnd - ts[0]) / (tEnd - ts[0]) * W) : j + 1 < points.length ? (X(j) + X(j + 1)) / 2 : X(j);
+      ext += `<rect x="${x0.toFixed(1)}" y="0" width="${Math.max(0, x1 - x0).toFixed(1)}" height="${bottom}" fill="var(--text)" opacity=".045"/>`
+        + (x1 - x0 > 64 ? `<text x="${(x0 + 6).toFixed(1)}" y="14" font-size="10.5" fill="var(--text-3)">${after ? "After hours" : "Pre-market"}</text>` : "");
+      i = j + 1;
+    }
+  }
   svg.innerHTML = `<defs><linearGradient id="g${svg.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hex}" stop-opacity=".25"/><stop offset="1" stop-color="${hex}" stop-opacity="0"/></linearGradient></defs>
-    ${vol}<line x1="0" x2="${W}" y1="${Y(base)}" y2="${Y(base)}" stroke="var(--text-3)" stroke-dasharray="3 5"/>
+    ${ext}${vol}<line x1="0" x2="${W}" y1="${Y(base)}" y2="${Y(base)}" stroke="var(--text-3)" stroke-dasharray="3 5"/>
     ${opts.baselineLabel ? `<text x="${W - 4}" y="${Y(base) - 6}" text-anchor="end" font-size="11" fill="var(--text-2)">${esc(opts.baselineLabel)}</text>` : ""}
     <path class="${anim ? "area-in" : ""}" d="${d} L${lx} ${bottom} L0 ${bottom}Z" fill="url(#g${svg.id})"/>${lines}
     <path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" ${anim ? 'pathLength="1" class="ln-draw"' : ""}/>
@@ -75,7 +92,8 @@ export function drawChart(svg, tip, points, opts = {}) {
     const c = svg.querySelector(".cd"); c.setAttribute("cx", x); c.setAttribute("cy", Y(p.c)); c.setAttribute("opacity", 1);
     const t = new Date(p.t);
     const when = t.toLocaleDateString("en-CA", {month: "short", day: "numeric", ...(intraday ? {hour: "numeric", minute: "2-digit"} : {year: "numeric"})});
-    tip.textContent = `${num(p.c, opts.decimals ?? 2)} · ${when}${p.v ? " · Vol " + compact(p.v) : ""}`;
+    const sess = p.x ? (opts.sessionEnd && Date.parse(p.t) >= opts.sessionEnd ? " · After hours" : " · Pre-market") : "";
+    tip.textContent = `${num(p.c, opts.decimals ?? 2)} · ${when}${sess}${p.v ? " · Vol " + compact(p.v) : ""}`;
     tip.style.left = Math.min(Math.max(x / W * r.width, 90), r.width - 90) + "px"; tip.style.opacity = 1;
   };
   svg.onmouseleave = () => { tip.style.opacity = 0; svg.querySelectorAll(".cx,.cd").forEach(n => n.setAttribute("opacity", 0)); };

@@ -788,6 +788,25 @@ def test_after_hours_price_stays_after_the_session_ends():
     assert srv._extended("PRE", {"preMarketPrice": 90.0, "preMarketChangePercent": -6.4}, close)["label"] == "Pre-market"
 
 
+def test_extended_hours_bars_are_flagged_by_the_exchange_session():
+    """?ext=1 adds pre-market and after-hours bars (LULU's earnings drop happened after 4 p.m.); _ext_mask marks the bars
+    outside the regular session by their time of day on the exchange."""
+    import pandas as pd
+    import server as srv
+    ny = lambda hm: pd.Timestamp(f"2026-12-08 {hm}", tz="America/New_York")  # noqa: E731
+    md = {"exchangeTimezoneName": "America/New_York",
+          "currentTradingPeriod": {"regular": {"start": ny("09:30"), "end": ny("16:00")}}}
+    idx = pd.DatetimeIndex([ny(h) for h in ("04:00", "09:25", "09:30", "15:55", "16:00", "19:55")])
+    assert srv._ext_mask(idx, md) == [True, True, False, False, True, True]
+    # bars in another time zone are judged on the exchange's clock
+    assert srv._ext_mask(idx.tz_convert("UTC"), md) == [True, True, False, False, True, True]
+    # epoch seconds in the metadata work too, and no metadata means nothing is flagged
+    raw = {"exchangeTimezoneName": "America/New_York", "currentTradingPeriod": {"regular": {
+        "start": int(ny("09:30").timestamp()), "end": int(ny("16:00").timestamp())}}}
+    assert srv._ext_mask(idx, raw)[2] is False and srv._ext_mask(idx, raw)[4] is True
+    assert srv._ext_mask(idx, {}) == [False] * 6
+
+
 def test_versioned_static_injects_import_map_and_stamps_subfolders():
     import asyncio
     import json

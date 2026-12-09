@@ -311,12 +311,12 @@ export const TChart = (() => {
     ]},
   ];
   function loadSettings() {
-    S = {showEvents: true, split: "1x1", ...DEF, ...readJSON("tc:v1", {})};
+    S = {showEvents: true, ext: true, split: "1x1", ...DEF, ...readJSON("tc:v1", {})};
     S.studies = (S.studies || []).filter(st => IND[st.key]).map(st => ({...st, p: {...defaults(st.key), ...st.p}}));
     S.yman = null;
   }
   const save = () => localStorage.setItem("tc:v1", JSON.stringify({interval: S.interval, type: S.type, scale: S.scale, range: S.range, paneH: S.paneH,
-    hideDraw: S.hideDraw, magnet: S.magnet, showEvents: S.showEvents, split: S.split, rpSpeed: S.rpSpeed, rpMode: S.rpMode, rpSize: S.rpSize, studies: S.studies.map(({key, p, color, hidden}) => ({key, p, color, hidden}))}));
+    hideDraw: S.hideDraw, magnet: S.magnet, showEvents: S.showEvents, ext: S.ext, split: S.split, rpSpeed: S.rpSpeed, rpMode: S.rpMode, rpSize: S.rpSize, studies: S.studies.map(({key, p, color, hidden}) => ({key, p, color, hidden}))}));
   const saveSym = () => {
     localStorage.setItem("tc:cmp:" + sym, JSON.stringify(CMP.map(c => ({sym: c.sym, color: c.color}))));
     localStorage.setItem("tc:draw:" + sym, JSON.stringify(DRAW.map(({type, pts, text}) => ({type, pts, text}))));
@@ -441,14 +441,15 @@ export const TChart = (() => {
 
   // a formula (GC=F/SI=F, 2*RB=F*42+HO=F*42-3*CL=F) is built here from each leg's bars (tchart-ext.js)
   const isF = s => !!window.TCX && TCX.isFormula(s);
-  const barsFor = (s, iv) => isF(s) ? TCX.formulaBars(s, iv, (x, i) => getJSON(`/api/bars?symbol=${encodeURIComponent(x)}&interval=${i}`))
-    : getJSON(`/api/bars?symbol=${encodeURIComponent(s)}&interval=${iv}`);
+  // ext: pre-market and after-hours bars too (the Ext. hours button; intraday intervals, US stocks and ETFs)
+  const barsFor = (s, iv, ext = false) => isF(s) ? TCX.formulaBars(s, iv, (x, i) => getJSON(`/api/bars?symbol=${encodeURIComponent(x)}&interval=${i}`))
+    : getJSON(`/api/bars?symbol=${encodeURIComponent(s)}&interval=${iv}${ext ? "&ext=1" : ""}`);
   async function loadBars(iv, how = {}) {
     const tok = ++loadTok;
     if (RP || RPICK) endReplay(true);
     msg("Loading…");
     let d;
-    try { d = await barsFor(sym, iv); }
+    try { d = await barsFor(sym, iv, S.ext); }
     catch (e) { if (tok === loadTok) msg(isF(sym) ? `${e.message} (${IVL[iv] || iv}). Check the symbols or try another interval.` : `No ${IVL[iv] || iv} bars for ${sym}. Try another interval.`); return; }
     if (tok !== loadTok) return;
     const keep = D && how.keep ? [idxToT(V.a), idxToT(V.b)] : null;
@@ -608,6 +609,18 @@ export const TChart = (() => {
     ctx.strokeStyle = c.grid; ctx.lineWidth = 1; ctx.beginPath();
     for (const i of ticks) { const x = Math.round(xOf(i)) + .5; ctx.moveTo(x, 0); ctx.lineTo(x, H - XH); }
     ctx.stroke();
+    // pre-market and after-hours bars (Ext. hours on): a light band behind them, the full height of the chart
+    if (D.x) {
+      ctx.fillStyle = c.dark ? "rgba(255,255,255,.075)" : "rgba(0,0,0,.055)";
+      for (let i = i0; i <= i1; i++) {
+        if (!D.x[i]) continue;
+        let j = i;
+        while (j + 1 <= i1 && D.x[j + 1]) j++;
+        const x0 = Math.max(0, xOf(i) - bW / 2), x1 = Math.min(PW, xOf(j) + bW / 2);
+        if (x1 > x0) ctx.fillRect(x0, 0, x1 - x0, H - XH);
+        i = j;
+      }
+    }
     const tags = [];
     for (const p of panes) p.main ? drawMain(p, c, i0, i1, iEnd, bW, tags) : drawSub(p, c, i0, i1, iEnd, bW, tags);
     ctx.strokeStyle = c.line; ctx.lineWidth = 1; ctx.beginPath();
@@ -1444,6 +1457,7 @@ export const TChart = (() => {
     q('[data-x="magnet"]').classList.toggle("on", !!S.magnet);
     q('[data-x="hide"]').classList.toggle("on", !!S.hideDraw);
     if (q("#tcEv")) q("#tcEv").classList.toggle("on", !!S.showEvents);
+    if (q("#tcExt")) q("#tcExt").classList.toggle("on", !!S.ext);
     if (q("#tcSplit")) q("#tcSplit").textContent = (S.split || "1x1").replace("x", "×");
     q("#tcTz").textContent = D ? (D.intraday ? "Times: " + D.tz.split("/").pop().replace(/_/g, " ") : D.interval === "1d" ? "Daily bars" : D.interval === "1wk" ? "Weekly bars" : "Monthly bars") : "";
   }
@@ -1537,6 +1551,7 @@ export const TChart = (() => {
         <button class="tc-btn" id="tcTpl">Templates</button>
         <button class="tc-btn" id="tcCmp">${ic.plus}Compare</button>
         <button class="tc-btn" id="tcEv" title="Show earnings, dividends & macro events, and your trades">Events</button>
+        <button class="tc-btn" id="tcExt" title="Pre-market and after-hours trading on intraday intervals (US stocks and ETFs), on a shaded background">Ext. hours</button>
         <button class="tc-btn" id="tcSplit" title="Split layout (1×1, 2×1, 2×2)">1×1</button>
         <button class="tc-btn" id="tcReplay" title="Bar replay: click a bar to start, then step (→) or play (Space) and paper trade">${ic.replay}Replay</button>
         <span class="tc-sp"></span>
@@ -1599,6 +1614,10 @@ export const TChart = (() => {
     q("#tcTpl").onclick = e => { e.stopPropagation(); openTemplates(e.currentTarget); };
     q("#tcCmp").onclick = e => { e.stopPropagation(); openCompare(e.currentTarget); };
     q("#tcEv").onclick = () => { S.showEvents = !S.showEvents; save(); ui(); schedule(); };
+    q("#tcExt").onclick = () => {
+      S.ext = !S.ext; save(); ui();
+      if (D?.intraday) loadBars(S.interval, {keep: true});
+    };
     q("#tcSplit").onclick = () => {
       const order = ["1x1", "2x1", "2x2"];
       S.split = order[(order.indexOf(S.split || "1x1") + 1) % order.length];
@@ -1788,7 +1807,7 @@ export const TChart = (() => {
     setInterval(async () => {
       if (!D || RP || !visibleNow() || !marketOpen() || ["1wk", "1mo"].includes(D.interval) || M.drag || PENDING) return;
       try {
-        const d = await barsFor(sym, D.interval);
+        const d = await barsFor(sym, D.interval, S.ext);
         if (!D || d.interval !== D.interval || M.drag) return;
         const atRight = V.b >= D.n - 1, grow = d.t.length - D.n;
         D = prep(d); calcAll();
@@ -1884,7 +1903,7 @@ export const TChart = (() => {
       const pane = box.querySelector(`[data-idx="${idx}"]`), cnv = pane.querySelector("canvas");
       const st = {iv, pane, cnv, d: null, hoverIdx: -1};
       SPLIT_STATE.push(st);
-      barsFor(sym, iv).then(d => {
+      barsFor(sym, iv, S.ext).then(d => {
         if (d.symbol !== sym) return;
         st.d = prep(d);
         drawSplitPane(st);

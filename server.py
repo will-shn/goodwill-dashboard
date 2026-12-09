@@ -194,6 +194,20 @@ def _extended(state: str, info: dict, regular_time) -> dict | None:
     return None
 
 
+def _ext_mask(index, md: dict) -> list[bool]:
+    """True for each bar outside the regular session (pre-market, after hours), by its time of day on the exchange
+    against Yahoo's currentTradingPeriod. All False when the metadata can't tell."""
+    try:
+        reg, tz = md["currentTradingPeriod"]["regular"], md.get("exchangeTimezoneName") or "America/New_York"
+        tod = lambda ts: ts.hour * 60 + ts.minute  # noqa: E731
+        s, e = (tod(pd.Timestamp(_epoch(reg[k]), unit="s", tz="UTC").tz_convert(tz)) for k in ("start", "end"))
+        if s == e:
+            return [False] * len(index)
+        return [not (s <= tod(t) < e) for t in index.tz_convert(tz)]
+    except Exception:
+        return [False] * len(index)
+
+
 def _epoch(v) -> int | None:
     if v is None:
         return None
@@ -677,14 +691,15 @@ def overlays(df: pd.DataFrame) -> dict[str, pd.Series]:
 
 
 @app.get("/api/history")
-def history(symbol: str, range: str = "1M"):
+def history(symbol: str, range: str = "1M", ext: bool = False):
     if range not in RANGES:
         raise HTTPException(400, "unknown range")
     mid = _macro_id(symbol)
     sym = f"m:{mid}" if mid else resolve(symbol)
 
     def load():
-        lines, session_end = {}, None
+        lines, session_end, extra = {}, None, {}
+        xmask = None
         if mid:
             full = daily_df(sym)
             if full.empty:
@@ -723,7 +738,7 @@ def history(symbol: str, range: str = "1M"):
         else:
             period, interval = RANGES[range]
             tk = yf.Ticker(sym)
-            df = tk.history(period=period, interval=interval)
+            df = tk.history(period=period, interval=interval, prepost=ext and range == "1D")
             if range == "1D":
                 # the regular session's real end, for the 1D chart's x-axis: ^TNX trades 8:20 a.m.-3 p.m. New York
                 # time, which the chart's old 9:30-or-24-hours guess drew across a 24-hour axis
@@ -731,14 +746,25 @@ def history(symbol: str, range: str = "1M"):
                     session_end = _epoch(tk.history_metadata["currentTradingPeriod"]["regular"]["end"])
                 except Exception:
                     session_end = None
+                if ext:  # which bars are pre-market / after hours, and where after hours ends (8 p.m. ET)
+                    df = df.dropna(subset=["Close"])
+                    xmask = _ext_mask(df.index, tk.history_metadata)
+                    try:
+                        extra["postEnd"] = _epoch(tk.history_metadata["currentTradingPeriod"]["post"]["end"]) * 1000
+                    except Exception:
+                        pass
             if u := cdr_under(sym):
                 df = cdr_extend(df, yf.Ticker(u).history(period=period, interval=interval), u)
         df = df.dropna(subset=["Close"])
         points = [{"t": ts.isoformat(), "c": round(float(c), 4), "v": _clean(v)}
                   for ts, c, v in zip(df.index, df["Close"], df.get("Volume", pd.Series(0, index=df.index)))]
-        return {"points": points, "lines": lines, **({"sessionEnd": session_end * 1000} if session_end else {})}
+        if xmask and len(xmask) == len(points):
+            for pt, x in zip(points, xmask):
+                if x:
+                    pt["x"] = 1
+        return {"points": points, "lines": lines, **({"sessionEnd": session_end * 1000} if session_end else {}), **extra}
 
-    data = cached(f"h:{sym}:{range}", 60, load)
+    data = cached(f"h:{sym}:{range}{':x' if ext else ''}", 60, load)
     return {"symbol": symbol, "range": range, **data}
 
 
@@ -748,14 +774,17 @@ BAR_PERIODS = {"1m": "7d", "5m": "60d", "15m": "60d", "30m": "60d", "1h": "730d"
 
 
 @app.get("/api/bars")
-def bars(symbol: str, interval: str = "1d"):
+def bars(symbol: str, interval: str = "1d", ext: bool = False):
     if interval not in BAR_PERIODS:
         raise HTTPException(400, "unknown interval")
     mid = _macro_id(symbol)
     sym = f"m:{mid}" if mid else resolve(symbol)
 
+    intra = interval in ("1m", "5m", "15m", "30m", "1h")
+    ext = ext and intra
+
     def load():
-        iv = interval
+        iv, xmask = interval, None
         if mid:
             df = daily_df(sym)
             if iv in ("1wk", "1mo") and not df.empty:
@@ -772,7 +801,11 @@ def bars(symbol: str, interval: str = "1d"):
             else:
                 iv = "1d"
         else:
-            df = yf.Ticker(sym).history(period=BAR_PERIODS[iv], interval=iv, auto_adjust=False)
+            tk = yf.Ticker(sym)
+            df = tk.history(period=BAR_PERIODS[iv], interval=iv, auto_adjust=False, prepost=ext)
+            if ext:
+                df = df.dropna(subset=["Close"])
+                xmask = _ext_mask(df.index, tk.history_metadata)
             if u := cdr_under(sym):
                 df = cdr_extend(df, yf.Ticker(u).history(period=BAR_PERIODS[iv], interval=iv, auto_adjust=False), u)
             if iv == "1d" and len(df):  # today's bar, if Yahoo hasn't posted it yet
@@ -791,9 +824,10 @@ def bars(symbol: str, interval: str = "1d"):
         return {"symbol": symbol, "interval": iv, "tz": str(df.index.tz or "UTC"),
                 "intraday": iv in ("1m", "5m", "15m", "30m", "1h"),
                 "t": [int(ts.timestamp()) for ts in df.index], "o": r(o), "h": r(h), "l": r(l), "c": r(c),
-                "v": [float(x) for x in v]}
+                "v": [float(x) for x in v],
+                **({"x": [int(b) for b in xmask]} if xmask and len(xmask) == len(df) and any(xmask) else {})}
 
-    return cached(f"bars:{sym}:{interval}", 60 if interval in ("1m", "5m", "15m", "30m", "1h") else 300, load)
+    return cached(f"bars:{sym}:{interval}{':x' if ext else ''}", 60 if interval in ("1m", "5m", "15m", "30m", "1h") else 300, load)
 
 
 # ---------------------------------------------------------------- quote page
