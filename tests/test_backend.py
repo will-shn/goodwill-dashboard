@@ -774,6 +774,20 @@ def test_quote_session_comes_with_the_price_not_the_ten_minute_info():
     assert srv._session_state(raw, at("10:50")) == "REGULAR" and srv._epoch(raw["regularMarketTime"]) == int(at("10:48"))
 
 
+def test_after_hours_price_stays_after_the_session_ends():
+    """LULU reported after the close on Dec 8 2026 and fell 7% after hours, but at 10:30 p.m. the quote page showed only
+    the 4 p.m. price: the after-hours price was shown only while the session state was POST (until 8 p.m.)."""
+    import server as srv
+    close, post_t = 1796763601, 1796777996  # 4:00 p.m. and 7:59 p.m. ET
+    info = {"postMarketPrice": 89.18, "postMarketChangePercent": -7.22, "postMarketTime": post_t}
+    assert srv._extended("CLOSED", info, close) == {"label": "After hours", "price": 89.18, "pct": -7.22}
+    assert srv._extended("POST", info, close)["price"] == 89.18
+    # an after-hours price older than the regular close (yesterday's) isn't shown once today's session has closed
+    assert srv._extended("CLOSED", {**info, "postMarketTime": close - 86400}, close) is None
+    assert srv._extended("REGULAR", info, close) is None
+    assert srv._extended("PRE", {"preMarketPrice": 90.0, "preMarketChangePercent": -6.4}, close)["label"] == "Pre-market"
+
+
 def test_versioned_static_injects_import_map_and_stamps_subfolders():
     import asyncio
     import json

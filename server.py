@@ -181,6 +181,19 @@ def _quote(symbol: str) -> dict:
     return out
 
 
+def _extended(state: str, info: dict, regular_time) -> dict | None:
+    """The extended-hours price for the quote header. After hours stays on show once that session ends (8 p.m. ET until
+    pre-market at 4 a.m., and over a weekend) as long as it traded after the regular close: it's still the latest
+    trade, and after an evening earnings report it's the one that matters (LULU, Dec 8 2026: -7% at 8 p.m.)."""
+    post = info.get("postMarketPrice")
+    if post and (state.startswith("POST") or state == "CLOSED"
+                 and (_epoch(info.get("postMarketTime")) or 0) > (_epoch(regular_time) or 0)):
+        return {"label": "After hours", "price": post, "pct": info.get("postMarketChangePercent")}
+    if state.startswith("PRE") and info.get("preMarketPrice"):
+        return {"label": "Pre-market", "price": info["preMarketPrice"], "pct": info.get("preMarketChangePercent")}
+    return None
+
+
 def _epoch(v) -> int | None:
     if v is None:
         return None
@@ -1028,11 +1041,7 @@ def quote(symbol: str):
     # .info is cached 10 minutes: the session and last-trade time come with the price instead (Yahoo's TSX quotes are
     # real time), falling back to .info's flag when the chart metadata can't tell
     state = q.get("state") or info.get("marketState", "")
-    extended = None
-    if state.startswith("POST") and info.get("postMarketPrice"):
-        extended = {"label": "After hours", "price": info["postMarketPrice"], "pct": info.get("postMarketChangePercent")}
-    elif state.startswith("PRE") and info.get("preMarketPrice"):
-        extended = {"label": "Pre-market", "price": info["preMarketPrice"], "pct": info.get("preMarketChangePercent")}
+    extended = _extended(state, info, q.get("time") or info.get("regularMarketTime"))
 
     held = [h for h in pf["holdings"] if h["symbol"] in (symbol, sym) or h["ticker"] == symbol]
     note = "Gold holding is priced from COMEX gold futures (GC=F), shown here in USD/oz." if symbol == "GOLD" else None
