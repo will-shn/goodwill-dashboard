@@ -14,12 +14,24 @@ $localVenvPyw = "$env:LOCALAPPDATA\MarketsDashboard\venv\Scripts\pythonw.exe"
 $py = if (Test-Path $localVenvPy) { $localVenvPy } else { "$PSScriptRoot\.venv\Scripts\python.exe" }
 $pyw = if (Test-Path $localVenvPyw) { $localVenvPyw } else { $py }
 
+function Start-Server {
+  $a = @{FilePath = $py; PassThru = $true; WindowStyle = "Hidden"; ArgumentList = @("-m", "uvicorn", "server:app", "--host", "127.0.0.1", "--port", "8000")}
+  try { Start-Process @a -RedirectStandardError "$PSScriptRoot\server.log" -RedirectStandardOutput "$PSScriptRoot\server.out.log" }
+  catch { Start-Process @a }  # the log files still held by a server that's on its way out
+}
+
+# While the window is open, keep a server up. Closing a window stops the server its launcher started, and a window
+# reopened in the same second or two finds that server still answering, reuses it, and is left with none once it
+# stops ("Failed to fetch", Dec 9 2026). So check every second, and start our own (stopped with our window) if needed.
+function Watch-Server {
+  if ($script:server -and $script:server.HasExited) { $script:server = $null }
+  if (-not $script:server -and -not (Test-Up)) { $script:server = Start-Server }
+}
+
 $server = $null
 $startUrl = $url
 if (-not (Test-Up)) {
-  $server = Start-Process $py -PassThru -WindowStyle Hidden `
-    -ArgumentList "-m", "uvicorn", "server:app", "--host", "127.0.0.1", "--port", "8000" `
-    -RedirectStandardError "$PSScriptRoot\server.log" -RedirectStandardOutput "$PSScriptRoot\server.out.log"
+  $server = Start-Server
   $splash = Join-Path $PSScriptRoot "static\loading.html"
   if (Test-Path $splash) {
     $startUrl = ([System.Uri]$splash).AbsoluteUri
@@ -53,7 +65,7 @@ if ($hasWebview) {
   if ($Open) { $pyArgs += @("--open", "`"$Open`"") }
   if ($TickerBar) { $pyArgs += "--tickerbar" }
   $proc = Start-Process $pyw -PassThru -WindowStyle Hidden -ArgumentList $pyArgs
-  $proc.WaitForExit()
+  while (-not $proc.WaitForExit(1000)) { Watch-Server }
 } else {
   # Fallback: Edge --app window
   $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
@@ -83,6 +95,7 @@ if ($hasWebview) {
         }
       } catch { $tag = $false }
     }
+    Watch-Server
     Start-Sleep -Milliseconds 500
   }
 }
