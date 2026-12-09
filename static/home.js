@@ -93,6 +93,8 @@ function renderAgenda(anim) {
     const items = byDay[day].sort((a, b) => (a.kind === "earn") - (b.kind === "earn") || (a.time || "").padStart(5, "0").localeCompare((b.time || "").padStart(5, "0")) || (b.e.held - a.e.held));
     return `<div class="ag-day"><div class="cal-day">${esc(text)}</div>${items.map(r => {
       if (r.kind === "macro") {
+        const rel = !r.e.actual && (REL.items || []).find(x => x.kind === "data" && x.actual != null && x.name === r.e.name && x.date === r.e.date);
+        if (rel) r = {...r, e: {...r.e, actual: rel.actual, vsFcst: rel.vsFcst, good: rel.good}};
         const [hh, mm] = r.time.split(":").map(Number), past = diff === 0 && hh * 60 + mm <= nowMin;
         return `<div class="ag ${past ? "past" : ""}${r.e.key ? " has-hist" : ""}"${relAttr(r.e)}><span class="ag-t">${esc(r.time)}</span><span class="flag">${esc(r.e.country)}</span>
           <span class="ag-n"><i class="imp ${r.e.importance}"></i>${esc(r.e.name)}</span>
@@ -135,7 +137,7 @@ function renderReleased(anim) {
       lastDay = r.date;
     }
     if (r.kind === "data") {
-      const v = r.actual != null ? `<b>${esc(r.actual)}</b> <span class="muted">${r.forecast ? `vs ${esc(r.forecast)}` : `prev. ${esc(r.prev ?? "—")}`}</span>${r.forecast ? " " + fcstPill(r) : ""}`
+      const v = r.actual != null ? `<b${r.actualFrom ? ` title="From ${esc(r.actualFrom)} that agree; the official rate shows tomorrow"` : ""}>${esc(r.actual)}</b>${r.actualFrom ? `<small class="muted"> news</small>` : ""} <span class="muted">${r.forecast ? `vs ${esc(r.forecast)}` : `prev. ${esc(r.prev ?? "—")}`}</span>${r.forecast ? " " + fcstPill(r) : ""}`
         : r.feed ? `${r.forecast ? `Fcst ${esc(r.forecast)} · ` : ""}prev. ${esc(r.prev ?? "—")}`
         // a rate decision before the official series has the new rate (the next day): what the news says it did
         : r.move ? `<span class="pill flat" title="From the first news story; the rate itself shows tomorrow">${{hike: "Hiked", cut: "Cut", hold: "Held"}[r.move]}</span> <span class="muted">${r.forecast ? `fcst ${esc(r.forecast)} · ` : ""}prev. ${esc(r.prev ?? "—")}</span>`

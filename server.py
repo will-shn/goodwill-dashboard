@@ -17,6 +17,7 @@ import os
 import re
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -1710,10 +1711,70 @@ _MOVES = [("hike", r"\b(hikes?|raises?|increases?|lifts?|ups)\b"), ("cut", r"\b(
 def _rate_move(title: str | None) -> str | None:
     """'hike', 'cut' or 'hold' from a headline reporting a rate decision ("Bank of Canada hikes rates, says ..."),
     None for previews and anything unclear. Fills the gap until the official series has the new rate the next day."""
-    if not title or _MOVE_HEDGE.search(title) or not re.search(r"\brates?\b", title, re.I):
+    # about a rate: says "rate", or the move goes to a percentage ("Bank of Canada Hikes to 2.75%")
+    if not title or _MOVE_HEDGE.search(title) or not re.search(r"\brates?\b|\bto \d[\d.]*\s?[¼½¾]?\s?(%|per ?cent)", title, re.I):
         return None
     found = [m for m, rx in _MOVES if re.search(rx, title, re.I)]
     return found[0] if len(found) == 1 else None
+
+
+_FRAC = {"¼": .25, "½": .5, "¾": .75}
+_NUM = r"(\d{1,2}(?:\.\d{1,3})?)\s?([¼½¾])?"
+_PCT = r"\s?(?:%|per ?cent|percent)"
+_RANGE_RX = re.compile(_NUM + r"\s?%?\s?(?:-|–|to)\s?" + _NUM + _PCT, re.I)         # "3.75%-4%", "2.5% to 2.75%"
+_TO_RX = re.compile(r"\b(?:to|at|hits?|of)\s" + _NUM + _PCT, re.I)                  # "raises key rate to 2.75%"
+_BP_RX = re.compile(r"\b(25|50|75|100)\s?(?:basis[- ]points?|bps?)\b|\b(quarter|half)[- ](?:percentage[- ])?point", re.I)
+
+
+def _headline_rate(title: str, prev: float) -> float | None:
+    """The new policy rate a decision headline reports: "... raises key interest rate to 2.75%", a range's upper bound
+    ("Fed cuts rates to 3.75%-4%"), or the previous rate moved by "25 basis points" / "a quarter point" in the
+    headline's direction. A hold without a number is the previous rate. None for previews and anything unclear."""
+    move = _rate_move(title)
+    if move is None:
+        return None
+    num = lambda n, f: float(n) + _FRAC.get(f or "", 0)  # noqa: E731
+    if m := _RANGE_RX.search(title):
+        v = num(m.group(3), m.group(4))
+    elif m := _TO_RX.search(title):
+        v = num(m.group(1), m.group(2))
+    elif move == "hold":
+        v = prev
+    elif m := _BP_RX.search(title):
+        bp = int(m.group(1)) if m.group(1) else (25 if m.group(2).lower() == "quarter" else 50)
+        v = prev + (bp if move == "hike" else -bp) / 100
+    else:
+        return None
+    # the number must agree with the headline's direction and be a plausible step from the previous rate
+    ok = {"hike": v > prev, "cut": v < prev, "hold": v == prev}[move] and abs(v - prev) <= 1.0
+    return round(v, 2) if ok else None
+
+
+def _rate_from_news(e: dict, at: datetime) -> tuple[str, int] | None:
+    """A rate decision's new rate on the day, before the official series has it (the day after): the value most of
+    today's headlines report, when at least two agree and no more than a third say something else (BoC, Dec 9 2026:
+    a dozen outlets with "to 2.75%" within 20 minutes of the 9:45 announcement). Returns ("2.75%", headline count)."""
+    prev = _num(e.get("prev"))
+    if prev is None:
+        return None
+    q = NEWS_QUERY.get(e.get("key") or "")
+    query, words = q if q else (f'"{re.sub(r" rate decision$", "", e["name"], flags=re.I)}" rate',
+                                (re.sub(r" rate decision$", "", e["name"], flags=re.I).lower(),))
+    votes = []
+    try:
+        for i in _parse_feed(query, "", limit=30):
+            if not i["published"] or not any(w in i["title"].lower() for w in words):
+                continue
+            if not at <= datetime.fromisoformat(i["published"]) <= at + timedelta(hours=18):
+                continue
+            if (v := _headline_rate(i["title"], prev)) is not None:
+                votes.append(v)
+    except Exception:
+        return None
+    if not votes:
+        return None
+    v, n = Counter(votes).most_common(1)[0]
+    return (f"{v:.2f}%", n) if n >= 2 and n * 3 >= len(votes) * 2 else None
 
 
 def build_released_data() -> list[dict]:
@@ -1743,8 +1804,15 @@ def build_released_data() -> list[dict]:
         for r, news in zip(out, pool.map(lambda r: _release_news(r["_e"], datetime.fromisoformat(r["at"])), out)):
             r["news"] = news
             del r["_e"]
-            if r["actual"] is None and (r["key"] in ("ca_rate", "us_rate") or (r["key"] or "").startswith("m:")):
-                r["move"] = _rate_move((news or {}).get("title"))
+        policy = [r for r in out if r["actual"] is None and (r["key"] in ("ca_rate", "us_rate") or (r["key"] or "").startswith("m:"))]
+        for r, got in zip(policy, pool.map(lambda r: _rate_from_news(r, datetime.fromisoformat(r["at"])), policy)):
+            r["move"] = _rate_move((r["news"] or {}).get("title"))
+            if got:  # the new rate from today's headlines, until the official series has it tomorrow
+                r["actual"], r["actualFrom"] = got[0], f"{got[1]} news headlines"
+                a, p, f = _num(got[0]), _num(r["prev"]), _num(r.get("forecast"))
+                r["move"] = "hike" if a > p else "cut" if a < p else "hold"
+                if f is not None:
+                    r["vsFcst"] = "inline" if a == f else ("above" if a > f else "below")
     return out
 
 

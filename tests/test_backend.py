@@ -860,6 +860,38 @@ def test_rate_decision_not_given_yesterdays_rate_as_its_result():
     assert 'out = e["asof"] > e["date"]' in src
 
 
+def test_rate_decision_read_from_agreeing_headlines():
+    """Until the official series has it (the next day), a decision's new rate comes from the headlines: the value most of
+    them report, needing two that agree. Headlines from the BoC's Dec 9 2026 hike."""
+    from datetime import datetime, timedelta, timezone
+    import server as srv
+    hr = srv._headline_rate
+    assert hr("Bank of Canada raises interest rate to 2.75%", 2.5) == 2.75
+    assert hr("Bank of Canada Hikes to 2.75%, Sees Neutral Stance Appropriate", 2.5) == 2.75
+    assert hr("Bank of Canada raises the policy rate by 25 basis points to 2¾%", 2.5) == 2.75
+    assert hr("Bank of Canada raises overnight rate by 25 basis points", 2.5) == 2.75
+    assert hr("Fed lowers rate to range of 3.75% to 4%", 4.25) == 4.0      # a range: its upper bound
+    assert hr("Bank of Canada holds key rate steady", 2.5) == 2.5
+    for t in ("Bank of Canada expected to raise rate to 2.75%",           # a preview
+              "Bank of Canada cuts rate to 2.75%",                        # the number contradicts the direction
+              "Bank of Canada delivers second consecutive rate hike"):     # no number
+        assert hr(t, 2.5) is None
+    at = datetime(2026, 12, 9, 14, 45, tzinfo=timezone.utc)
+
+    def run(titles):
+        feed = [{"title": t, "published": (at + timedelta(minutes=5)).isoformat()} for t in titles]
+        orig, srv._parse_feed = srv._parse_feed, lambda *a, **k: feed
+        try:
+            return srv._rate_from_news({"key": "ca_rate", "name": "Bank of Canada rate decision", "prev": "2.50%"}, at)
+        finally:
+            srv._parse_feed = orig
+    ok = ["Bank of Canada raises interest rate to 2.75%", "Bank of Canada raises key rate to 2.75% as governor warns",
+          "Bank of Canada Raises Interest Rate to 2.75% as Cost Pressures Persist"]
+    assert run(ok) == ("2.75%", 3)
+    assert run(ok[:1]) is None                                            # one headline isn't enough
+    assert run(ok[:2] + ["Bank of Canada raises rate to 3%", "Bank of Canada raises rate to 3%"]) is None  # no clear majority
+
+
 def test_versioned_static_injects_import_map_and_stamps_subfolders():
     import asyncio
     import json
