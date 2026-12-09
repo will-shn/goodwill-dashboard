@@ -248,7 +248,8 @@ function drawQuoteChart() {
   }
   const oneDay = Q.range === "1D" && d?.prev != null && !isRate();
   drawChart($("chart"), $("tip"), h.points, {height: 320, volume: true, lines, yAxis: true, name: d?.name || d?.symbol || "Price", title: `${d?.name || d?.symbol || "Price"} · ${Q.range}`, intraday: ["1D", "5D"].includes(Q.range), oneDay: Q.range === "1D", sessionEnd: h.sessionEnd, postEnd: h.postEnd, decimals: dec(),
-    baseline: oneDay ? d.prev : null, baselineLabel: oneDay ? "Prev. close " + px(d.prev) : null,
+    // the dashed line: yesterday's close on 1D, else the first close in the range (what the range change is measured from)
+    baseline: oneDay ? d.prev : null, baselineLabel: oneDay ? "Prev. close " + px(d.prev) : h.points.length ? startLabel() + " " + px(h.points[0].c) : null,
     animate: Q.animate, live: Q.range === "1D" && d?.marketState === "REGULAR"});
   Q.animate = false; Q.justAdded = null;
   showRangeChange();
@@ -257,6 +258,9 @@ function drawQuoteChart() {
 }
 
 // Change over the range shown on the chart (vs previous close on 1D); bp/pp for macro & yields
+const START_LABEL = {"5D": "5 days ago", "1M": "1 month ago", "6M": "6 months ago", "YTD": "Year start", "1Y": "1 year ago",
+                     "5Y": "5 years ago", "MAX": "First close"};
+const startLabel = () => START_LABEL[Q.range] || "Range start";
 function showRangeChange() {
   const p = Q.hist?.points || [], d = Q.data;
   let v = null;

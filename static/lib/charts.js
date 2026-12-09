@@ -79,9 +79,9 @@ export function drawChart(svg, tip, points, opts = {}) {
     + `<text x="${W - 2}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--text-3)" style="font-variant-numeric:tabular-nums">${tickLabel(v)}</text>`).join("");
   svg.innerHTML = `<defs><linearGradient id="g${svg.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hex}" stop-opacity=".25"/><stop offset="1" stop-color="${hex}" stop-opacity="0"/></linearGradient></defs>
     ${ext}${axis}${vol}<line x1="0" x2="${PW}" y1="${Y(base)}" y2="${Y(base)}" stroke="var(--text-3)" stroke-dasharray="3 5"/>
-    ${opts.baselineLabel ? `<text x="${PW - 4}" y="${Y(base) - 6}" text-anchor="end" font-size="11" fill="var(--text-2)">${esc(opts.baselineLabel)}</text>` : ""}
     <path class="${anim ? "area-in" : ""}" d="${d} L${lx} ${bottom} L0 ${bottom}Z" fill="url(#g${svg.id})"/>${lines}
     <path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" ${anim ? 'pathLength="1" class="ln-draw"' : ""}/>
+    ${opts.baselineLabel ? `<text x="${PW - 4}" y="${Y(base) - 6}" text-anchor="end" font-size="11" fill="var(--text-2)" stroke="var(--card-solid)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${esc(opts.baselineLabel)}</text>` : ""}
     ${opts.live ? `<circle class="end-pulse" cx="${lx}" cy="${ly}" r="4" fill="${col}"/>` : ""}
     <circle class="end-dot ${anim ? "dot-late" : ""}" cx="${lx}" cy="${ly}" r="3.5" fill="${col}"/>
     <line class="cx" y1="0" y2="${H}" stroke="var(--text-3)" opacity="0"/><circle class="cd" r="4" fill="${col}" stroke="var(--card-solid)" stroke-width="2" opacity="0"/>`;
