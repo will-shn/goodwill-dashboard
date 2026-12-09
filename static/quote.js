@@ -228,7 +228,7 @@ function drawQuoteChart() {
         }
       }
     }
-    drawChart($("chart"), $("tip"), pts, {height: 320, volume: false, lines, name: d?.name || d?.symbol || "Series",
+    drawChart($("chart"), $("tip"), pts, {height: 320, volume: false, lines, yAxis: true, name: d?.name || d?.symbol || "Series",
       title: `${d?.name || d?.symbol || "Series"} · ${Q.range}`, intraday: false, oneDay: false, decimals: dec(),
       baseline: spec.baseline, baselineLabel: spec.baselineLabel, animate: Q.animate, live: false});
     Q.animate = false; Q.justAdded = null;
@@ -247,7 +247,7 @@ function drawQuoteChart() {
                                          {name: "Bollinger lower", values: h.lines.bbLower, color: "#8e8e93", dash: true, animate: fresh("bb")});
   }
   const oneDay = Q.range === "1D" && d?.prev != null && !isRate();
-  drawChart($("chart"), $("tip"), h.points, {height: 320, volume: true, lines, name: d?.name || d?.symbol || "Price", title: `${d?.name || d?.symbol || "Price"} · ${Q.range}`, intraday: ["1D", "5D"].includes(Q.range), oneDay: Q.range === "1D", sessionEnd: h.sessionEnd, postEnd: h.postEnd, decimals: dec(),
+  drawChart($("chart"), $("tip"), h.points, {height: 320, volume: true, lines, yAxis: true, name: d?.name || d?.symbol || "Price", title: `${d?.name || d?.symbol || "Price"} · ${Q.range}`, intraday: ["1D", "5D"].includes(Q.range), oneDay: Q.range === "1D", sessionEnd: h.sessionEnd, postEnd: h.postEnd, decimals: dec(),
     baseline: oneDay ? d.prev : null, baselineLabel: oneDay ? "Prev. close " + px(d.prev) : null,
     animate: Q.animate, live: Q.range === "1D" && d?.marketState === "REGULAR"});
   Q.animate = false; Q.justAdded = null;

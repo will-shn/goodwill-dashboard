@@ -14,6 +14,11 @@ export function drawChart(svg, tip, points, opts = {}) {
   const extra = (opts.lines || []).flatMap(l => l.values.filter(v => v != null));
   const lo = Math.min(...ys, base, ...extra), hi = Math.max(...ys, base, ...extra), span = hi - lo || 1;
   const volH = opts.volume ? 44 : 0;
+  // opts.yAxis: price labels in a gutter on the right, with faint grid lines across the plot (PW = plot width)
+  const dec = opts.decimals ?? 2, ticks = opts.yAxis ? axisTicks(lo, hi, 6).filter(v => v >= lo && v <= hi) : [];
+  // as many decimals as the step between ticks has (a step of 5: none; 2.5: one; 0.25: two)
+  const step = ticks.length > 1 ? +(ticks[1] - ticks[0]).toPrecision(6) : 1, tickLabel = v => num(v, (String(step).split(".")[1] || "").length);
+  const gut = opts.yAxis ? Math.ceil(Math.max(...ticks.map(v => tickLabel(v).length), 4) * 6.6) + 14 : 0, PW = W - gut;
   // 1D: the x-axis is the whole trading day, so early in the session the line fills the left part instead of a few
   // bars being stretched across the chart. The day ends at opts.sessionEnd (ms; /api/history sends Yahoo's regular
   // session end) when that falls within a day of the first bar; otherwise 9:30-16:00 ET for exchange hours, 24 h for
@@ -30,7 +35,7 @@ export function drawChart(svg, tip, points, opts = {}) {
       tEnd = Math.max(ts[0] + (open === "09:30" ? 6.5 : 24) * 3600e3, ts[ts.length - 1]);
     }
   }
-  const X = tEnd ? i => (ts[i] - ts[0]) / (tEnd - ts[0]) * W : i => i / Math.max(points.length - 1, 1) * W;
+  const X = tEnd ? i => (ts[i] - ts[0]) / (tEnd - ts[0]) * PW : i => i / Math.max(points.length - 1, 1) * PW;
   const Y = v => pad + (1 - (v - lo) / span) * (H - volH - 2 * pad);
   const up = ys[ys.length - 1] >= base, col = opts.color || (up ? "var(--up)" : "var(--down)"), hex = opts.color || (up ? "#30d158" : "#ff453a");
   const path = vals => vals.map((v, i) => v == null ? null : [i, v]).filter(Boolean)
@@ -40,15 +45,15 @@ export function drawChart(svg, tip, points, opts = {}) {
   if (opts.volume) {
     // bar width = one bar interval on the x-axis (with a 1 px gap), and every bar kept inside the chart
     const vmax = Math.max(...points.map(p => p.v || 0)) || 1;
-    let slot = W / Math.max(points.length, 1);
+    let slot = PW / Math.max(points.length, 1);
     if (tEnd) {
       const gaps = ts.slice(1).map((t, i) => t - ts[i]).filter(g => g > 0).sort((a, b) => a - b);
-      if (gaps.length) slot = gaps[gaps.length >> 1] / (tEnd - ts[0]) * W;
+      if (gaps.length) slot = gaps[gaps.length >> 1] / (tEnd - ts[0]) * PW;
     }
     const bw = Math.max(slot - 1, 1);
     vol = `<g class="${anim ? "vol-in" : ""}">` + points.map((p, i) => {
       if (!p.v) return "";
-      const x0 = Math.max(0, X(i) - bw / 2), x1 = Math.min(W, X(i) + bw / 2), h = p.v / vmax * volH;
+      const x0 = Math.max(0, X(i) - bw / 2), x1 = Math.min(PW, X(i) + bw / 2), h = p.v / vmax * volH;
       return x1 > x0 ? `<rect x="${x0.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${(x1 - x0).toFixed(1)}" height="${h.toFixed(1)}" fill="var(--text-3)" opacity=".35"/>` : "";
     }).join("") + "</g>";
   }
@@ -64,15 +69,17 @@ export function drawChart(svg, tip, points, opts = {}) {
       while (j + 1 < points.length && points[j + 1].x) j++;
       const after = opts.sessionEnd && ts[i] >= opts.sessionEnd;
       const x0 = Math.max(0, X(i) - (i ? (X(i) - X(i - 1)) / 2 : 0));
-      const x1 = after && opts.postEnd ? Math.min(W, (opts.postEnd - ts[0]) / (tEnd - ts[0]) * W) : j + 1 < points.length ? (X(j) + X(j + 1)) / 2 : X(j);
+      const x1 = after && opts.postEnd ? Math.min(PW, (opts.postEnd - ts[0]) / (tEnd - ts[0]) * PW) : j + 1 < points.length ? (X(j) + X(j + 1)) / 2 : X(j);
       ext += `<rect x="${x0.toFixed(1)}" y="0" width="${Math.max(0, x1 - x0).toFixed(1)}" height="${bottom}" fill="var(--text)" opacity=".045"/>`
         + (x1 - x0 > 64 ? `<text x="${(x0 + 6).toFixed(1)}" y="14" font-size="10.5" fill="var(--text-3)">${after ? "After hours" : "Pre-market"}</text>` : "");
       i = j + 1;
     }
   }
+  const axis = ticks.map(v => `<line x1="0" x2="${PW}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--text-3)" opacity=".14"/>`
+    + `<text x="${W - 2}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--text-3)" style="font-variant-numeric:tabular-nums">${tickLabel(v)}</text>`).join("");
   svg.innerHTML = `<defs><linearGradient id="g${svg.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hex}" stop-opacity=".25"/><stop offset="1" stop-color="${hex}" stop-opacity="0"/></linearGradient></defs>
-    ${ext}${vol}<line x1="0" x2="${W}" y1="${Y(base)}" y2="${Y(base)}" stroke="var(--text-3)" stroke-dasharray="3 5"/>
-    ${opts.baselineLabel ? `<text x="${W - 4}" y="${Y(base) - 6}" text-anchor="end" font-size="11" fill="var(--text-2)">${esc(opts.baselineLabel)}</text>` : ""}
+    ${ext}${axis}${vol}<line x1="0" x2="${PW}" y1="${Y(base)}" y2="${Y(base)}" stroke="var(--text-3)" stroke-dasharray="3 5"/>
+    ${opts.baselineLabel ? `<text x="${PW - 4}" y="${Y(base) - 6}" text-anchor="end" font-size="11" fill="var(--text-2)">${esc(opts.baselineLabel)}</text>` : ""}
     <path class="${anim ? "area-in" : ""}" d="${d} L${lx} ${bottom} L0 ${bottom}Z" fill="url(#g${svg.id})"/>${lines}
     <path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" ${anim ? 'pathLength="1" class="ln-draw"' : ""}/>
     ${opts.live ? `<circle class="end-pulse" cx="${lx}" cy="${ly}" r="4" fill="${col}"/>` : ""}
@@ -93,7 +100,7 @@ export function drawChart(svg, tip, points, opts = {}) {
     const t = new Date(p.t);
     const when = t.toLocaleDateString("en-CA", {month: "short", day: "numeric", ...(intraday ? {hour: "numeric", minute: "2-digit"} : {year: "numeric"})});
     const sess = p.x ? (opts.sessionEnd && Date.parse(p.t) >= opts.sessionEnd ? " · After hours" : " · Pre-market") : "";
-    tip.textContent = `${num(p.c, opts.decimals ?? 2)} · ${when}${sess}${p.v ? " · Vol " + compact(p.v) : ""}`;
+    tip.textContent = `${num(p.c, dec)} · ${when}${sess}${p.v ? " · Vol " + compact(p.v) : ""}`;
     tip.style.left = Math.min(Math.max(x / W * r.width, 90), r.width - 90) + "px"; tip.style.opacity = 1;
   };
   svg.onmouseleave = () => { tip.style.opacity = 0; svg.querySelectorAll(".cx,.cd").forEach(n => n.setAttribute("opacity", 0)); };
