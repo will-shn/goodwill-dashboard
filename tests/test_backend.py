@@ -1027,6 +1027,34 @@ def test_assistant_searches_news_on_any_topic():
     assert "search_news" in {t["name"] for t in chat.GEMINI_TOOLS} and "search_news" in chat.SYSTEM_BASE
 
 
+def test_news_search_keeps_only_a_time_window():
+    """'Give me overnight news': Google News only takes whole days, so search_news fetches enough days to reach since
+    and keeps the headlines published between since and until (New York time unless an offset is given)."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    import json
+    import chat
+    import newsfeed
+    et = ZoneInfo("America/New_York")
+    y = (datetime.now(et) - timedelta(days=1)).replace(hour=16, minute=0, second=0, microsecond=0)
+    at = lambda h: (y + timedelta(hours=h)).isoformat()
+    found = [{"title": "Before the close", "source": "A", "published": at(-1)},
+             {"title": "Asia opens lower", "source": "B", "published": at(4)},
+             {"title": "Futures slip", "source": "C", "published": at(16)},
+             {"title": "After the open", "source": "D", "published": at(18)},
+             {"title": "No time given", "source": "E", "published": None}]
+    asked = []
+    saved = newsfeed._gn
+    newsfeed._gn = lambda q, days=2, limit=40: asked.append(days) or found
+    try:
+        d = json.loads(chat._run_tool("search_news", {"query": "markets", "since": y.strftime("%Y-%m-%dT%H:%M"),
+                                                      "until": (y + timedelta(hours=17, minutes=30)).strftime("%Y-%m-%dT%H:%M")}, None)[0])
+    finally:
+        newsfeed._gn = saved
+    assert [h["source"] for h in d["headlines"]] == ["C", "B"], d
+    assert asked == [2] and d["window"].startswith("between")
+
+
 def test_a_failed_source_keeps_its_last_good_numbers():
     """Merchandise trade, Dec 9 2026: a calendar built while Statistics Canada didn't answer showed the release as
     "Out" with no numbers. keep_good serves the last good values instead (for up to max_age)."""

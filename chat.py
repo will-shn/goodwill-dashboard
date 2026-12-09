@@ -238,13 +238,19 @@ GEMINI_TOOLS = [
         "name": "search_news",
         "description": "Search Google News for any topic, person, event, sector or theme (not just one ticker): e.g. "
                        "'Powell press conference', 'HBM memory prices', 'chip stocks rally', 'Bank of Canada rate "
-                       "decision', 'OPEC output'. Returns the latest headlines with source and time, newest first.",
+                       "decision', 'OPEC output'. Returns the latest headlines with source and time, newest first. Give since/until "
+                       "for a time window, e.g. overnight news: since yesterday 16:00 New York time.",
         "parameters": {
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "Search words, as you'd type them into Google News. "
                                                            "Quote exact phrases, e.g. '\"Bank of Canada\" rate'."},
                 "days": {"type": "integer", "description": "How far back to look, 1-7 days (default 2)."},
+                "since": {"type": "string", "description": "Only headlines published at or after this time: "
+                                                           "ISO date-time in New York time, e.g. '2026-12-08T16:00' "
+                                                           "for 'since yesterday's close'. Within the last 7 days."},
+                "until": {"type": "string", "description": "Only headlines published at or before this time "
+                                                           "(ISO date-time, New York time). Default: now."},
             },
             "required": ["query"],
         },
@@ -672,27 +678,47 @@ def _ticker_news(sym: str) -> dict:
             "note": None if out else "No headlines in the last 3 days."}
 
 
-def _search_news(query: str, days: Any = None) -> dict:
-    """Google News for any topic (the News page's search): up to 20 headlines, newest first, repeats dropped."""
+def _search_news(query: str, days: Any = None, since: Any = None, until: Any = None) -> dict:
+    """Google News for any topic (the News page's search): up to 20 headlines, newest first, repeats dropped.
+    since/until (ISO date-times, New York time unless they carry an offset) keep only headlines published in that
+    window: Google News ignores time operators, so the search covers whole days and the window is applied here."""
     from zoneinfo import ZoneInfo
     from newsfeed import _gn
+    et = ZoneInfo("America/New_York")
+    now = dt.datetime.now(et)
+
+    def at(v):
+        if not v:
+            return None
+        try:
+            t = dt.datetime.fromisoformat(str(v).strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return t if t.tzinfo else t.replace(tzinfo=et)
+
+    start, end = at(since), at(until)
     try:
         days = max(1, min(7, int(days or 2)))
     except (TypeError, ValueError):
         days = 2
-    et, seen, out = ZoneInfo("America/New_York"), set(), []
-    for i in sorted(_gn(query, days=days, limit=40), key=lambda i: i.get("published") or "", reverse=True):
+    if start:  # enough whole days to reach back to the start of the window
+        days = max(1, min(7, (now - start).days + 1))
+    seen, out = set(), []
+    for i in sorted(_gn(query, days=days, limit=100 if start or end else 40),
+                    key=lambda i: i.get("published") or "", reverse=True):
         key = re.sub(r"\W+", " ", (i.get("title") or "").lower()).strip()
-        if not key or key in seen:
+        t = dt.datetime.fromisoformat(i["published"]) if i.get("published") else None
+        if not key or key in seen or ((start or end) and not t) or (start and t < start) or (end and t > end):
             continue
         seen.add(key)
-        t = dt.datetime.fromisoformat(i["published"]) if i.get("published") else None
         out.append({"title": i["title"], "source": i.get("source") or "",
                     "published": t.astimezone(et).strftime("%a %b %d, %I:%M %p ET") if t else None})
-        if len(out) >= 20:
+        if len(out) >= (30 if start or end else 20):
             break
-    return {"query": query, "days": days, "now": dt.datetime.now(et).strftime("%a %b %d %Y, %I:%M %p ET"),
-            "headlines": out, "note": None if out else f"No headlines for this search in the last {days} days."}
+    span = (f"between {start:%a %b %d %I:%M %p} and {(end or now):%a %b %d %I:%M %p} ET" if start
+            else f"before {end:%a %b %d %I:%M %p} ET in the last {days} days" if end else f"in the last {days} days")
+    return {"query": query, "window": span, "now": now.strftime("%a %b %d %Y, %I:%M %p ET"),
+            "headlines": out, "note": None if out else f"No headlines for this search {span}."}
 
 
 def _run_tool(name: str, args: dict[str, Any], ctx: dict | None) -> tuple[str, dict | None]:
@@ -798,7 +824,7 @@ def _run_tool(name: str, args: dict[str, Any], ctx: dict | None) -> tuple[str, d
             query = (args.get("query") or "").strip()[:200]
             if not query:
                 return json.dumps({"error": "No search words provided"}), None
-            return _trim(_search_news(query, args.get("days")), 6000), None
+            return _trim(_search_news(query, args.get("days"), args.get("since"), args.get("until")), 6000), None
 
         if name == "get_sec_and_insiders":
             sym = (args.get("symbol") or (ctx or {}).get("symbol") or "").strip().upper()
@@ -1467,7 +1493,13 @@ def chat_send(req: ChatRequest):
         raise HTTPException(400, "Unknown provider")
 
     ctx_block = _build_context(req.context)
-    sys_prompt = SYSTEM_BASE + (f"\n\n--- LIVE DASHBOARD CONTEXT ---\n{ctx_block}" if ctx_block else "")
+    from zoneinfo import ZoneInfo
+    # the time, so "overnight", "since yesterday's close" or "this morning" can become a since/until window
+    now_et = dt.datetime.now(ZoneInfo("America/New_York"))
+    sys_prompt = (SYSTEM_BASE + f"\n\nThe time now is {now_et:%A %B %d %Y, %I:%M %p} in New York "
+                  f"({now_et:%Y-%m-%dT%H:%M}). US stocks trade 9:30 a.m. to 4 p.m. New York time; 'overnight' means "
+                  "since the previous trading day's 4 p.m. close."
+                  + (f"\n\n--- LIVE DASHBOARD CONTEXT ---\n{ctx_block}" if ctx_block else ""))
 
     gen = (
         _stream_gemini(api_key, model, req.messages, sys_prompt, req.context)
