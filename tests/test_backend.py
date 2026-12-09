@@ -845,6 +845,21 @@ def test_after_hours_badge_hidden_when_nothing_traded():
     assert srv._extended("POSTPOST", moved, None)["price"] == 89.18
 
 
+def test_rate_decision_not_given_yesterdays_rate_as_its_result():
+    """BoC, Dec 9 2026: the overnight-rate series only has the new target from the next day, so on decision day its
+    latest value (Dec 8, 2.50%) is the previous rate, not the result. The headline says what the bank did meanwhile."""
+    import server as srv
+    assert srv._rate_move("Bank of Canada hikes rates, says it is well placed to manage risks") == "hike"
+    assert srv._rate_move("Fed cuts interest rates by a quarter point") == "cut"
+    assert srv._rate_move("Fed leaves rates unchanged") == "hold"
+    for t in ("Bank of Canada expected to hike rates today", "Fed holds rates but signals cuts ahead",
+              "Bank of Canada says inflation risks rising", None):
+        assert srv._rate_move(t) is None
+    # the calendar's rule: a policy rate dated the decision day (or before) is still the previous rate
+    src = open(srv.__file__, encoding="utf-8").read()
+    assert 'out = e["asof"] > e["date"]' in src
+
+
 def test_versioned_static_injects_import_map_and_stamps_subfolders():
     import asyncio
     import json

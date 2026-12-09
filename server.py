@@ -1274,7 +1274,9 @@ def _fred_last_two(key: str) -> tuple[str, str] | None:
     prior = next((v for v in vals[1:] if v != vals[0]), vals[1]) if daily else vals[1]
     # realtime_start = the day the latest value was published (for monthly data, the release day); a daily policy
     # rate updates every day, so it can't say when the decision was
-    return fmt(vals[0]), fmt(prior), None if daily else obs[0].get("realtime_start")
+    if daily:  # the day the latest rate is for: a change shows from the day after the decision
+        return fmt(vals[0]), fmt(prior), None, obs[0]["date"]
+    return fmt(vals[0]), fmt(prior), obs[0].get("realtime_start")
 
 
 # Statistics Canada series behind each Canadian release (WDS vectors, seasonally adjusted, The Daily's headline)
@@ -1309,9 +1311,11 @@ def _statcan_last_two(key: str) -> tuple[str, str] | None:
 
 def _boc_rate() -> tuple[str, str] | None:
     obs = requests.get("https://www.bankofcanada.ca/valet/observations/V39079/json?recent=60", timeout=15).json()
-    vals = [float(o["V39079"]["v"]) for o in obs["observations"]]
+    obs = obs["observations"]
+    vals = [float(o["V39079"]["v"]) for o in obs]
     prior = next((x for x in vals[1:] if x != vals[0]), vals[0])
-    return f"{vals[0]:.2f}%", f"{prior:.2f}%", None
+    # newest first; the new target shows from the day after the announcement (Oct 28 2026's hike: Oct 29)
+    return f"{vals[0]:.2f}%", f"{prior:.2f}%", None, obs[0]["d"]
 
 
 def _macro_last_two(mid: str) -> tuple[str, str] | None:
@@ -1321,7 +1325,7 @@ def _macro_last_two(mid: str) -> tuple[str, str] | None:
         return None
     vals = list(s.values[::-1][:800])
     prior = next((v for v in vals[1:] if v != vals[0]), vals[1])
-    return f"{vals[0]:.2f}%", f"{prior:.2f}%", None
+    return f"{vals[0]:.2f}%", f"{prior:.2f}%", None, s.index[-1].date().isoformat()
 
 
 # Euro-area, UK and Japanese data come from a free weekly feed (this week only); central-bank decisions are in
@@ -1519,7 +1523,7 @@ def build_calendar() -> dict:
         if e.get("feed"):  # the feed carries its own previous print and consensus
             continue
         v = values.get(e.get("key"))
-        e["last"], e["prior"], e["released"] = v if v else (None, None, None)
+        e["last"], e["prior"], e["released"], e["asof"] = (tuple(v) + (None,))[:4] if v else (None, None, None, None)
         e["unit"] = VALUE_UNITS.get(e.get("key"))
 
     # Actual and previous for each event. The sources give the latest print and the one before it. A print is this
@@ -1535,6 +1539,8 @@ def build_calendar() -> dict:
         key, at = e.get("key"), _et_dt(e["date"], e["time"])
         if e.get("released"):
             out = e["released"] >= e["date"]
+        elif e.get("asof"):  # a policy rate: yesterday's rate an hour after a decision is not its result
+            out = e["asof"] > e["date"]
         else:
             out = e.get("last") is not None and now >= at + timedelta(hours=1)
         out = out and at <= now + timedelta(minutes=1) and key not in claimed and e.get("last") is not None
@@ -1696,6 +1702,20 @@ def _release_news(e: dict, at: datetime) -> dict | None:
     return _headline(f'{COUNTRY_WORD.get(e["country"], "")} "{base}"', words, at) if words else None
 
 
+_MOVE_HEDGE = re.compile(r"\b(expect\w*|could|may|might|likely|poised|seen|set to|bets?|economists?|preview|ahead|will|what to|why|how)\b", re.I)
+_MOVES = [("hike", r"\b(hikes?|raises?|increases?|lifts?|ups)\b"), ("cut", r"\b(cuts?|lowers?|reduces?|trims?|slashes)\b"),
+          ("hold", r"\b(holds?|keeps?|leaves?|maintains?|pauses?|steady|unchanged)\b")]
+
+
+def _rate_move(title: str | None) -> str | None:
+    """'hike', 'cut' or 'hold' from a headline reporting a rate decision ("Bank of Canada hikes rates, says ..."),
+    None for previews and anything unclear. Fills the gap until the official series has the new rate the next day."""
+    if not title or _MOVE_HEDGE.search(title) or not re.search(r"\brates?\b", title, re.I):
+        return None
+    found = [m for m, rx in _MOVES if re.search(rx, title, re.I)]
+    return found[0] if len(found) == 1 else None
+
+
 def build_released_data() -> list[dict]:
     """Data releases and rate decisions from the last 3 days whose time has passed (high and medium impact), with the
     calendar's actual/previous (actual is empty until the source has the new print, and for the weekly feed)."""
@@ -1723,6 +1743,8 @@ def build_released_data() -> list[dict]:
         for r, news in zip(out, pool.map(lambda r: _release_news(r["_e"], datetime.fromisoformat(r["at"])), out)):
             r["news"] = news
             del r["_e"]
+            if r["actual"] is None and (r["key"] in ("ca_rate", "us_rate") or (r["key"] or "").startswith("m:")):
+                r["move"] = _rate_move((news or {}).get("title"))
     return out
 
 
@@ -1795,7 +1817,15 @@ def build_released_earnings() -> list[dict]:
 
 @app.get("/api/released")
 def released():
-    data, s1 = saved("released-data", 900, build_released_data)
+    # keyed by the latest release that has come out, so a new one rebuilds at once instead of up to 15 minutes later
+    try:
+        now, start = datetime.now(timezone.utc), (date.today() - timedelta(days=3)).isoformat()
+        out = [e for e in fresh("calendar", 1800, build_calendar)["events"]
+               if e["importance"] != "l" and e["date"] >= start and _et_dt(e["date"], e["time"]) <= now]
+        last = max((_et_dt(e["date"], e["time"]) for e in out), default=None)
+    except Exception:
+        last = None
+    data, s1 = saved(f"released-data:{last.isoformat() if last else ''}", 900, build_released_data)
     earn, s2 = saved("released-earn", 1800, build_released_earnings)
     items = sorted(data + earn, key=lambda r: r["at"], reverse=True)
     return {"items": items, "asOf": datetime.now(timezone.utc).isoformat(), "stale": s1 or s2}

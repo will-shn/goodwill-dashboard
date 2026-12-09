@@ -137,6 +137,8 @@ function renderReleased(anim) {
     if (r.kind === "data") {
       const v = r.actual != null ? `<b>${esc(r.actual)}</b> <span class="muted">${r.forecast ? `vs ${esc(r.forecast)}` : `prev. ${esc(r.prev ?? "—")}`}</span>${r.forecast ? " " + fcstPill(r) : ""}`
         : r.feed ? `${r.forecast ? `Fcst ${esc(r.forecast)} · ` : ""}prev. ${esc(r.prev ?? "—")}`
+        // a rate decision before the official series has the new rate (the next day): what the news says it did
+        : r.move ? `<span class="pill flat" title="From the first news story; the rate itself shows tomorrow">${{hike: "Hiked", cut: "Cut", hold: "Held"}[r.move]}</span> <span class="muted">${r.forecast ? `fcst ${esc(r.forecast)} · ` : ""}prev. ${esc(r.prev ?? "—")}</span>`
         : r.prev != null ? `<span class="muted">Pending · ${r.forecast ? `fcst ${esc(r.forecast)} · ` : ""}prev. ${esc(r.prev)}</span>` : `<span class="muted">Out</span>`;
       html += `<div class="rel${r.key ? " has-hist" : ""}"${relAttr(r)}><div class="rel-top"><span class="rel-t">${esc(r.time)}</span><span class="flag">${esc(r.country)}</span>
         <span class="rel-n" title="${esc(r.name)}"><i class="imp ${r.importance}"></i>${esc(r.name)}${r.unit ? ` <small class="unit">${esc(r.unit)}</small>` : ""}</span><span class="rel-v">${v}</span></div>
