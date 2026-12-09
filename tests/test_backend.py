@@ -807,6 +807,35 @@ def test_extended_hours_bars_are_flagged_by_the_exchange_session():
     assert srv._ext_mask(idx, {}) == [False] * 6
 
 
+def test_extended_hours_shown_only_where_the_ticker_traded():
+    """A day's pre-market or after hours shows only for listings with extended-hours trading, and only when it traded:
+    3+ bars at 2+ prices. TSX's 4 p.m. closing print (SHOP.TO), BRK-A's lone print and UHAL's unchanged bars go."""
+    import pandas as pd
+    import server as srv
+    ny = lambda hm: pd.Timestamp(f"2026-12-08 {hm}", tz="America/New_York")  # noqa: E731
+    reg = {"regular": {"start": ny("09:30"), "end": ny("16:00")}}
+    md = {"exchangeTimezoneName": "America/New_York", "currentTradingPeriod": reg, "hasPrePostMarketData": True}
+
+    def bars(rows):
+        return pd.DataFrame({"Close": [c for _, c in rows]}, index=pd.DatetimeIndex([ny(h) for h, _ in rows]))
+
+    regular = [("09:30", 50.0), ("12:00", 50.5), ("15:55", 51.0)]
+    # real after-hours trading (LULU after earnings) stays, flagged
+    df, mask = srv._ext_trim(bars(regular + [("16:00", 51.0), ("16:30", 48.0), ("19:55", 47.5)]), md)
+    assert len(df) == 6 and mask == [False] * 3 + [True] * 3
+    # one unchanged price after hours (UHAL), or a lone closing print (BRK-A): dropped, regular bars untouched
+    for post in ([("16:00", 54.99), ("16:40", 54.99), ("17:05", 54.99)], [("16:00", 51.0)]):
+        df, mask = srv._ext_trim(bars(regular + post), md)
+        assert list(df["Close"]) == [50.0, 50.5, 51.0] and mask == [False] * 3
+    # pre-market and after hours are judged separately
+    df, mask = srv._ext_trim(bars([("04:15", 49.0), ("06:50", 49.4), ("08:00", 49.8)] + regular + [("16:00", 51.0)]), md)
+    assert mask == [True] * 3 + [False] * 3
+    # a listing without extended-hours trading (TSX): its 4 p.m. print isn't after hours
+    df, mask = srv._ext_trim(bars(regular + [("16:00", 51.0), ("16:30", 48.0), ("19:55", 47.5)]),
+                             {**md, "hasPrePostMarketData": False})
+    assert len(df) == 3 and not any(mask)
+
+
 def test_versioned_static_injects_import_map_and_stamps_subfolders():
     import asyncio
     import json

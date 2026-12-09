@@ -208,6 +208,33 @@ def _ext_mask(index, md: dict) -> list[bool]:
         return [False] * len(index)
 
 
+def _ext_trim(df: pd.DataFrame, md: dict) -> tuple[pd.DataFrame, list[bool]]:
+    """The pre-market and after-hours bars worth showing, and which bars they are (_ext_mask). One day's pre-market or
+    after hours is kept only when the listing has extended-hours trading at all (Yahoo's hasPrePostMarketData; TSX
+    names don't, and their 4 p.m. closing print looks like an after-hours bar) and it actually traded: at least 3 bars
+    at 2 or more prices. Yahoo reports no volume for these bars, so the price is the only sign of trading: a lone
+    closing print (BRK-A) or a few bars at one unchanged price (UHAL) are dropped, so the chart doesn't stretch to 8 p.m.
+    for nothing."""
+    mask = _ext_mask(df.index, md)
+    if not any(mask):
+        return df, mask
+    keep = [True] * len(df)
+    if not md.get("hasPrePostMarketData"):
+        keep = [not x for x in mask]
+    else:
+        loc = df.index.tz_convert(md.get("exchangeTimezoneName") or "America/New_York")
+        sessions: dict = {}
+        for i, (x, t) in enumerate(zip(mask, loc)):
+            if x:
+                sessions.setdefault((t.date(), t.hour < 12), []).append(i)  # (day, pre-market?)
+        closes = df["Close"].to_numpy()
+        for rows in sessions.values():
+            if len(rows) < 3 or len({round(float(closes[i]), 6) for i in rows}) < 2:
+                for i in rows:
+                    keep[i] = False
+    return df[keep], [m for m, k in zip(mask, keep) if k]
+
+
 def _epoch(v) -> int | None:
     if v is None:
         return None
@@ -747,8 +774,7 @@ def history(symbol: str, range: str = "1M", ext: bool = False):
                 except Exception:
                     session_end = None
                 if ext:  # which bars are pre-market / after hours, and where after hours ends (8 p.m. ET)
-                    df = df.dropna(subset=["Close"])
-                    xmask = _ext_mask(df.index, tk.history_metadata)
+                    df, xmask = _ext_trim(df.dropna(subset=["Close"]), tk.history_metadata)
                     try:
                         extra["postEnd"] = _epoch(tk.history_metadata["currentTradingPeriod"]["post"]["end"]) * 1000
                     except Exception:
@@ -804,8 +830,7 @@ def bars(symbol: str, interval: str = "1d", ext: bool = False):
             tk = yf.Ticker(sym)
             df = tk.history(period=BAR_PERIODS[iv], interval=iv, auto_adjust=False, prepost=ext)
             if ext:
-                df = df.dropna(subset=["Close"])
-                xmask = _ext_mask(df.index, tk.history_metadata)
+                df, xmask = _ext_trim(df.dropna(subset=["Close"]), tk.history_metadata)
             if u := cdr_under(sym):
                 df = cdr_extend(df, yf.Ticker(u).history(period=BAR_PERIODS[iv], interval=iv, auto_adjust=False), u)
             if iv == "1d" and len(df):  # today's bar, if Yahoo hasn't posted it yet
