@@ -1,4 +1,4 @@
-import {drawChart, fcstPill, relAttr} from "/lib/charts.js";
+import {drawChart, fcstPill, relAt, relAttr} from "/lib/charts.js";
 import {$, PRIVATE, RANGE_LABEL, ago, calRegionChips, calRegions, cls, compact, esc, etParts, getJSON, marketOpen, money, num, onPrivacy, pct, quoteUrl, refetchIfStale, signed} from "/lib/format.js";
 import {initHeader} from "/lib/header.js";
 import {REDUCED, flash, replay, riseChildren, setPill, tweenNumber} from "/lib/motion.js";
@@ -169,6 +169,20 @@ async function loadReleased(first) {
   catch { if (!REL.items) $("released").innerHTML = `<div class="empty">Couldn't load recent releases.</div>`; }
 }
 
+// When to ask for Just released: 30 s after each release time in Coming up, every 2 minutes for the 20 minutes after
+// one (a rate decision's number arrives with the headlines over that time), else every 10 minutes. A 15-second tick
+// decides, so a sleeping or hidden page catches up as soon as it's back instead of at its next 10-minute timer.
+let relAsked = Date.now();
+function releasedTick() {
+  const now = Date.now(), times = (H.calendar?.events || []).filter(e => e.importance !== "l").map(relAt).filter(t => !isNaN(t));
+  const justOut = times.some(t => t + 30000 > relAsked && t + 30000 <= now);   // came out since we last asked
+  const recent = times.some(t => now >= t && now - t < 20 * 60000);
+  if (justOut || (recent && now - relAsked >= 2 * 60000) || now - relAsked >= 10 * 60000) {
+    relAsked = now;
+    loadReleased();
+  }
+}
+
 async function loadAgenda(first) {
   const [cal, earn] = await Promise.allSettled([getJSON("/api/calendar"), getJSON("/api/earnings")]);
   if (cal.status === "fulfilled") H.calendar = cal.value;
@@ -329,7 +343,8 @@ function init() {
   setInterval(() => { renderHello(); if (marketOpen()) { loadQuote(); loadPortfolio(); if (H.range === "1D") loadChart(false); } }, 15000);
   setInterval(() => { loadBigNews(); loadHeadlines(); }, 5 * 60000);
   setInterval(() => { loadAgenda(); }, 30 * 60000);
-  setInterval(() => { loadReleased(); }, 10 * 60000);
+  setInterval(releasedTick, 15000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) releasedTick(); });
   setInterval(() => renderAgenda(), 60000);  // grey out releases as they pass
 }
 init();
