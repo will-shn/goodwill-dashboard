@@ -18,6 +18,9 @@ import re
 from datetime import date
 
 from openpyxl import Workbook
+from openpyxl.chart import BarChart, Reference
+from openpyxl.chart.marker import DataPoint
+from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as L
 from openpyxl.utils.indexed_list import IndexedList
@@ -266,7 +269,8 @@ class Grid:
 def _names(sym: str) -> dict:
     t = re.sub(r"[^A-Za-z0-9]", "", sym.split(".")[0]).upper() or "CO"
     return {"model": f"{t}_Model", "dcf": f"{t}_DCF", "wacc": "WACC", "comps": f"{t}_Comps", "build": f"{t}_Rev_Build",
-            "seg": f"{t}_Segments", "debt": f"{t}_Debt", "IS": f"{t}_IS", "BS": f"{t}_BS", "CF": f"{t}_CF"}
+            "seg": f"{t}_Segments", "debt": f"{t}_Debt", "IS": f"{t}_IS", "BS": f"{t}_BS", "CF": f"{t}_CF",
+            "summary": f"{t}_Summary", "checks": "Checks"}
 
 
 def build_workbook(fin: dict, sec: dict, a: dict, comps_data: dict | None = None) -> bytes:
@@ -275,6 +279,8 @@ def build_workbook(fin: dict, sec: dict, a: dict, comps_data: dict | None = None
     nm = _names(fin["symbol"])
     cover = _sheet(wb.active, tab=NAVY)
     cover.title = "Cover"
+    summary = _sheet(wb.create_sheet(nm["summary"]), zoom=80)
+    checks = _sheet(wb.create_sheet(nm["checks"]), zoom=80)
     model = _sheet(wb.create_sheet(nm["model"]))
     dcf = _sheet(wb.create_sheet(nm["dcf"]))
     wacc = _sheet(wb.create_sheet(nm["wacc"]), zoom=91)
@@ -566,11 +572,13 @@ def build_workbook(fin: dict, sec: dict, a: dict, comps_data: dict | None = None
         _revenue_build(build, fin, sec, a, g, years, all_dates, nm)
 
     comps_refs = _comps_sheet(comps_ws, fin, comps_data) if comps_ws is not None else None
-    _dcf_sheet(dcf, fin, a, g, H, nm, comps_refs)
+    dcf_refs = _dcf_sheet(dcf, fin, a, g, H, nm, comps_refs)
+    overall = _checks_sheet(checks, fin, nm, g, F0, LAST, dcf_refs)
+    _summary_sheet(summary, fin, nm, dcf_refs, comps_refs, overall)
     _wacc_sheet(wacc, fin, a, nm)
     if seg is not None:
         _segments_sheet(seg, fin, sec)
-    _cover(cover, fin, sec, a, wb, nm)
+    _cover(cover, fin, sec, a, wb, nm, overall)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -872,6 +880,7 @@ def _dcf_sheet(ws, fin, a, g: Grid, H: int, nm, comps_refs: dict | None = None):
     # ---- sensitivities: each cell re-runs the valuation for its WACC and terminal assumption
     pv = f"SUMPRODUCT({rng(UFCF)},{rng(SHARE)},1/(1+{{w}})^{rng(DP)})"
     bridge = "-$G$18-$G$19-$G$20+$G$21"
+    inner = {}
     for top, title, row_label, row_val, row_fmt, tv_f, corner in (
             (PV + 5, "Implied Share Price - Perpetuity Growth Method", "Terminal FCF Growth Rate", "$G$12+{s}*0.005", P2,
              f"${LC}${UFCF}*(1+{{t}})/({{w}}-{{t}})/(1+{{w}})^${LC}${YTE}", "=$M$22"),
@@ -933,6 +942,140 @@ def _dcf_sheet(ws, fin, a, g: Grid, H: int, nm, comps_refs: dict | None = None):
                     cell.border = Border(bottom=THIN, right=THIN if j == 6 else None)
                 elif j == 6:
                     cell.border = Border(right=THIN)
+        # the inner 3 x 3 of the grid (WACC +/- 0.5%; growth +/- 0.5% or multiple +/- 1x): the football field's DCF bars
+        inner[title] = f"{_q(ws.title)}$G${top + 3}:$I${top + 5}"
+    return {"perp": inner["Implied Share Price - Perpetuity Growth Method"],
+            "mult": inner["Implied Share Price - Multiples Method"], "tv_fcf": f"{_q(ws.title)}${LC}${UFCF}"}
+
+
+def _check_colours(ws, ref):
+    """Green when the cell says OK ("OK", "All OK"), red otherwise."""
+    ok = f'ISNUMBER(SEARCH("OK",{ref.replace("$", "")}))'
+    ws.conditional_formatting.add(ref, FormulaRule(formula=[ok], fill=_fill("C6EFCE"), font=Font(color="006100", bold=True)))
+    ws.conditional_formatting.add(ref, FormulaRule(formula=[f"NOT({ok})"], fill=_fill("FFC7CE"),
+                                                   font=Font(color="9C0006", bold=True)))
+
+
+def _checks_sheet(ws, fin, nm, g: Grid, F0: int, LAST: int, dcf_refs: dict) -> str:
+    """One place for the model's sanity checks. Returns the address of the overall result."""
+    M_, D_ = _q(nm["model"]), _q(nm["dcf"])
+    _title(ws, f"{fin['name']} - Model Checks", fin)
+    _widths(ws, A=2.7, B=46.0, C=16.0, D=34.0, E=12.0)
+    allr = lambda k: f"{M_}${L(g.c0)}${g.rows[k]}:${L(LAST)}${g.rows[k]}"  # noqa: E731
+    fcr = lambda k: f"{M_}${L(F0)}${g.rows[k]}:${L(LAST)}${g.rows[k]}"  # noqa: E731
+    checks = [  # label, value formula, format, test shown, pass condition on C
+        ("Balance sheet balances (every year)", f"=MAX(MAX({allr('check')}),-MIN({allr('check')}))", NUM,
+         "Largest |assets − liabilities − equity| < 0.5", "C{r}<0.5"),
+        ("Cash stays positive (forecast)", f"=MIN({fcr('cash')})", NUM, "Lowest projected cash ≥ 0", "C{r}>=0"),
+        ("Debt stays positive (forecast)", f"=MIN({fcr('ds_close')})", NUM, "Lowest closing debt ≥ 0", "C{r}>=0"),
+        ("Terminal growth below WACC", f"={D_}$G$11-{D_}$G$12", P2, "WACC − terminal growth > 0", "C{r}>0"),
+        ("Terminal-year free cash flow positive", f"={dcf_refs['tv_fcf']}", NUM, "Perpetuity method needs FCF > 0", "C{r}>0"),
+        ("Implied share price positive", f"={D_}$G$27", PSH, "Selected method > 0", "C{r}>0"),
+    ]
+    _put(ws, "B5", "Overall:", bold=True)
+    first, last = 8, 8 + len(checks) - 1
+    _put(ws, "C5", f'=IF(COUNTIF(E{first}:E{last},"FLAG")=0,"All OK",COUNTIF(E{first}:E{last},"FLAG")&" FLAG(S)")',
+         bold=True, align="center", border=Border(left=THIN, right=THIN, top=THIN, bottom=THIN))
+    _check_colours(ws, "C5")
+    _band(ws, 7, 2, 5, "Check", marker=True)
+    for col, text in (("C", "Value"), ("D", "Test"), ("E", "Result")):
+        ws[f"{col}7"].value = text
+        ws[f"{col}7"].alignment = Alignment(horizontal="center" if col != "D" else "left")
+    for n, (label, f, fmt, test, cond) in enumerate(checks):
+        r = first + n
+        _put(ws, f"B{r}", label)
+        _put(ws, f"C{r}", f, fmt, color=GREEN, align="right")
+        _put(ws, f"D{r}", test, italic=True)
+        _put(ws, f"E{r}", f'=IF(ISNUMBER(C{r}),IF({cond.format(r=r)},"OK","FLAG"),"FLAG")', align="center", bold=True)
+        _check_colours(ws, f"E{r}")
+        for c in range(2, 6):
+            ws.cell(r, c).border = Border(bottom=Side(style="hair"))
+    _put(ws, f"B{last + 2}", "Every check is a live formula: change an assumption and the results update.", italic=True)
+    return f"{_q(ws.title)}$C$5"
+
+
+def _summary_sheet(ws, fin, nm, dcf_refs: dict, comps_refs: dict | None, overall: str):
+    """Football field: the share price each method implies, as low-high ranges, with a floating bar chart."""
+    D_ = _q(nm["dcf"])
+    st = fin.get("street") or {}
+    _title(ws, f"{fin['name']} - Valuation Summary", fin)
+    _widths(ws, A=2.7, B=44.0, C=13.0, D=13.0, E=13.0, F=15.0, G=46.0)
+    for k, (label, f, fmt) in enumerate((("Current Share Price:", f"={D_}$G$9", PSH),
+                                         ("DCF Implied Share Price (Selected Method):", f"={D_}$G$27", PSH),
+                                         ("Model Checks:", f"={overall}", None))):
+        r = 5 + k
+        _put(ws, f"B{r}", label, bold=True)
+        _put(ws, f"C{r}", f, fmt, color=GREEN, bold=True, align="right")
+    _check_colours(ws, "C7")
+
+    rows = [  # label, low, high, basis, colour, inputs?
+        ("DCF - Perpetuity Growth", f"=MIN({dcf_refs['perp']})", f"=MAX({dcf_refs['perp']})",
+         "WACC ± 0.5%, terminal growth ± 0.5%", NAVY, False),
+        ("DCF - Exit Multiple", f"=MIN({dcf_refs['mult']})", f"=MAX({dcf_refs['mult']})",
+         "WACC ± 0.5%, exit multiple ± 1.0x", NAVY, False)]
+    if comps_refs:
+        cs, iv = comps_refs["sheet"], comps_refs["iv"]
+        for col, name in (("S", "EV / EBITDA (LTM)"), ("T", "EV / EBITDA (NTM)"), ("U", "P / E (LTM)")):
+            a, b = f"{cs}${col}${iv['25th Percentile']}", f"{cs}${col}${iv['75th Percentile']}"
+            rows.append((f"Comps - {name}", f'=IF(COUNT({a},{b})=2,MIN({a},{b}),"NM")',
+                         f'=IF(COUNT({a},{b})=2,MAX({a},{b}),"NM")', "Peer 25th to 75th percentile", "8EA9DB", False))
+    if st.get("lo52") and st.get("hi52"):
+        rows.append(("52-Week Trading Range", st["lo52"], st["hi52"], "Yahoo Finance", "A6A6A6", True))
+    if st.get("tLow") and st.get("tHigh"):
+        n = int(st.get("analysts") or 0)
+        mean = f", mean {st['tMean']:,.2f}" if st.get("tMean") else ""
+        rows.append(("Analyst Price Targets", st["tLow"], st["tHigh"],
+                     f"Yahoo Finance{f', {n} analysts' if n else ''}{mean}", "A6A6A6", True))
+
+    H0 = 9
+    _band(ws, H0, 2, 7, "Implied Share Price by Method", marker=True)
+    for col, text in (("C", "Low"), ("D", "High"), ("E", "Midpoint"), ("F", "Mid vs. Current"), ("G", "Basis")):
+        ws[f"{col}{H0}"].value = text
+        ws[f"{col}{H0}"].alignment = Alignment(horizontal="right" if col != "G" else "left")
+    first = H0 + 1
+    for n, (label, lo, hi, basis, _c, typed) in enumerate(rows):
+        r = first + n
+        _put(ws, f"B{r}", label)
+        for col, v in (("C", lo), ("D", hi)):
+            _put(ws, f"{col}{r}", v, PSH, color=BLUE if typed else GREEN, align="right")
+        _put(ws, f"E{r}", f'=IFERROR(AVERAGE(C{r}:D{r}),"NM")', PSH, align="right")
+        _put(ws, f"F{r}", f'=IFERROR(E{r}/$C$5-1,"NM")', PCT, align="right")
+        _put(ws, f"G{r}", basis, italic=True)
+        # chart data (hidden columns): where the bar starts and how long it is; #N/A leaves the bar out
+        _put(ws, f"J{r}", f"=IF(ISNUMBER(C{r}),C{r},NA())", PSH)
+        _put(ws, f"K{r}", f"=IF(AND(ISNUMBER(C{r}),ISNUMBER(D{r})),D{r}-C{r},NA())", PSH)
+        for c in range(2, 8):
+            ws.cell(r, c).border = Border(bottom=Side(style="hair"))
+    last = first + len(rows) - 1
+    ws.column_dimensions["J"].hidden = True
+    ws.column_dimensions["K"].hidden = True
+    _put(ws, f"B{last + 1}", "Blue = typed in at export (market data), green = linked to the model.", italic=True)
+
+    ch = BarChart()
+    ch.type, ch.grouping, ch.overlap, ch.gapWidth = "bar", "stacked", 100, 60
+    ch.title = f"Football Field - Implied Share Price (Current {float(fin.get('price') or 0):,.2f})"
+    ch.legend = None
+    ch.visible_cells_only = False
+    ch.add_data(Reference(ws, min_col=10, max_col=11, min_row=first, max_row=last), titles_from_data=False)
+    ch.set_categories(Reference(ws, min_col=2, min_row=first, max_row=last))
+    base, bar = ch.series
+    base.graphicalProperties.noFill = True
+    base.graphicalProperties.line.noFill = True
+    bar.graphicalProperties.solidFill = NAVY
+    bar.graphicalProperties.line.noFill = True
+    for i, row in enumerate(rows):
+        pt = DataPoint(idx=i)
+        pt.graphicalProperties.solidFill = row[4]
+        pt.graphicalProperties.line.noFill = True
+        bar.dPt.append(pt)
+    ch.x_axis.scaling.orientation = "maxMin"  # first method on top
+    ch.x_axis.delete = False
+    ch.y_axis.delete = False
+    ch.y_axis.crosses = "max"  # with the categories reversed, this keeps the price axis under the bars
+    ch.y_axis.numFmt = "#,##0"
+    ch.y_axis.majorGridlines = None
+    ch.height, ch.width = 2.2 + 1.1 * len(rows), 26
+    ws.add_chart(ch, f"B{last + 3}")
 
 
 def _wacc_sheet(ws, fin, a, nm):
@@ -1055,6 +1198,40 @@ def _debt_sheet(ws, fin, sec) -> dict:
             _put(ws, f"D{r}", "$ M", italic=True, align="center")
             _put(ws, f"E{r}", dbt[k], NUM, color=BLUE, align="right")
             r += 1
+    ins = dbt.get("instruments") or []
+    if ins:
+        r += 1
+        _band(ws, r, 2, 8, "Debt Instruments (as Tagged in the 10-K):", marker=True)
+        r += 1
+        _widths(ws, F=15.7, G=15.7, H=14.7)
+        for col, text in (("D", "Coupon"), ("E", "Carrying ($ M)"), ("F", "Face ($ M)"), ("G", "Effective Rate"),
+                          ("H", "Maturity")):
+            _put(ws, f"{col}{r}", text, bold=True, align="right", border=Border(bottom=THIN))
+        _put(ws, f"C{r}", "Note / Facility", bold=True, border=Border(bottom=THIN))
+        top = r + 1
+        for it in ins:
+            r += 1
+            _put(ws, f"C{r}", it.get("name") or it.get("member"), indent=1)
+            for col, k, fmt in (("D", "coupon", P2), ("E", "carrying", NUM), ("F", "face", NUM), ("G", "effective", P2)):
+                if it.get(k) is not None:
+                    _put(ws, f"{col}{r}", it[k], fmt, color=BLUE, align="right")
+            m = it.get("maturity")
+            if m is not None:
+                _put(ws, f"H{r}", date.fromisoformat(m) if isinstance(m, str) else m,
+                     DATE if isinstance(m, str) else "0", color=BLUE, align="right")
+        r += 1
+        _put(ws, f"C{r}", "Total / Weighted-Average Coupon:", bold=True, border=Border(top=THIN))
+        _put(ws, f"D{r}", f'=IFERROR(SUMPRODUCT(D{top}:D{r - 1},E{top}:E{r - 1})/SUMIF(D{top}:D{r - 1},"<>",E{top}:E{r - 1}),0)',
+             P2, bold=True, align="right", border=Border(top=THIN))
+        for col in "EF":
+            _put(ws, f"{col}{r}", f"=SUM({col}{top}:{col}{r - 1})", TOT, bold=True, align="right", border=Border(top=THIN))
+        for col in "GH":
+            ws[f"{col}{r}"].border = Border(top=THIN)
+        r += 1
+        _put(ws, f"C{r}", "Only what the company tags one by one: some filers tag every note, others groups by currency or "
+                          "issue, so the total can differ from the carrying value above. Weighted by carrying value.",
+             italic=True)
+        r += 1
     r += 1
     _put(ws, f"C{r}", "The model's debt schedule repays these maturities each year and adds the New Debt Issuance driver "
                       "(by default the maturities are refinanced). Maturities are principal, so they can differ from the "
@@ -1062,7 +1239,7 @@ def _debt_sheet(ws, fin, sec) -> dict:
     return due
 
 
-def _cover(ws, fin, sec, a, wb, nm):
+def _cover(ws, fin, sec, a, wb, nm, overall=None):
     _widths(ws, A=10.7, B=11.4, C=57.4, D=11.4, I=24.0, J=16.9)
     for r in range(1, 12):
         ws.row_dimensions[r].height = 19.5
@@ -1104,7 +1281,8 @@ def _cover(ws, fin, sec, a, wb, nm):
         r += 1
         ws[f"A{r}"].fill = _fill(NAVY)
     _put(ws, f"C{r}", "Valuation", bold=True, size=10)
-    val_sheets = [(nm["dcf"], "Discounted Cash Flow Analysis"), (nm["wacc"], "Weighted Average Cost of Capital")]
+    val_sheets = [(nm["summary"], "Valuation Summary (Football Field)"), (nm["checks"], "Model Checks"),
+                  (nm["dcf"], "Discounted Cash Flow Analysis"), (nm["wacc"], "Weighted Average Cost of Capital")]
     if nm["comps"] in wb.sheetnames:
         val_sheets.append((nm["comps"], "Comparable Companies Analysis"))
     for name, desc in val_sheets:
@@ -1136,6 +1314,11 @@ def _cover(ws, fin, sec, a, wb, nm):
     _inbox(c)
     c.font = _font(BLUE, size=10)
 
+    if overall:
+        rr += 2
+        _put(ws, f"I{rr}", "Model Checks:", bold=True, size=10)
+        _put(ws, f"J{rr}", f"={overall}", size=10, bold=True)
+        _check_colours(ws, f"J{rr}")
     r = max(r, rr) + 3
     _put(ws, f"C{r}", "How the Model Works", bold=True, size=10).font = _font(bold=True, size=10, underline="single")
     notes = [
@@ -1143,7 +1326,8 @@ def _cover(ws, fin, sec, a, wb, nm):
         "Costs, working capital, capex and D&A are % of revenue (inventory and payables % of cost of revenue).",
         "History: 'other' lines are plugs so every subtotal ties to the reported totals and the balance sheet balances.",
         "Forecast: cash is the balancing item from the projected cash flow; PP&E = prior + capex − D&A.",
-        "Interest uses beginning-of-year balances, so there is no circular reference.",
+        "Debt follows the debt schedule (opening − 10-K maturities + new issuance); interest is charged on average debt.",
+        "Interest income uses beginning-of-year cash, so there is no circular reference.",
         "Equity rolls forward with net income + SBC − dividends − buybacks; share count is held flat.",
         "Unlevered FCF = EBIT × (1 − tax) + D&A − capex + change in working capital (cash effect). SBC is not added back.",
         "Banks and insurers don't fit a free-cash-flow DCF; use the statements for those.",
@@ -1318,4 +1502,5 @@ def _comps_sheet(ws, fin: dict, comps: dict) -> dict:
                               "100x earnings); excluded from the statistics.", italic=True)
     _put(ws, f"B{note + 2}", "Blue = data input, black = formula, green = link. Market cap = price × diluted shares; "
                               "EV = market cap + total debt − cash.", italic=True)
-    return {"ltm": f"{me}$S${r_med}", "ntm": f"{me}$T${r_med}"}
+    return {"ltm": f"{me}$S${r_med}", "ntm": f"{me}$T${r_med}", "sheet": me,
+            "iv": {k: r_iv + 1 + i for i, (k, _f) in enumerate(COMPS_STATS)}}

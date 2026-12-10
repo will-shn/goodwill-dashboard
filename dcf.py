@@ -582,6 +582,69 @@ DEBT_TAGS = {
 }
 
 
+DEBT_AXES = ("DebtInstrumentAxis", "LongtermDebtTypeAxis", "ShortTermDebtTypeAxis")
+DEBT_FIELDS = {  # field: concepts, first found wins
+    "carrying": ("DebtInstrumentCarryingAmount", "LongTermDebt", "LongTermDebtAndCapitalLeaseObligations",
+                 "LongTermDebtNoncurrent", "ShortTermBorrowings", "CommercialPaper"),
+    "face": ("DebtInstrumentFaceAmount",),
+    "coupon": ("DebtInstrumentInterestRateStatedPercentage", "LongtermDebtWeightedAverageInterestRate",
+               "DebtWeightedAverageInterestRate", "ShortTermDebtWeightedAverageInterestRate"),
+    "effective": ("DebtInstrumentInterestRateEffectivePercentage",),
+    "maturity": ("DebtInstrumentMaturityDate", "DebtInstrumentMaturityYear", "DebtInstrumentMaturityYearRangeEnd"),
+}
+
+
+def _parse_debt_instruments(content: bytes, period_end: str, labels: dict) -> list[dict]:
+    """The notes, loans and programs the 10-K tags one by one (a debt-instrument axis and nothing else): coupon, face
+    amount, carrying value at the year end and maturity, as far as the company tags them. Coverage varies a lot:
+    some filers tag every note, others only groups (by currency or issue) or nothing. Amounts in $ M, newest maturity last."""
+    root = ET.fromstring(content)
+    end = date.fromisoformat(period_end)
+    ctx = {}
+    for c in root.findall("xbrli:context", NS):
+        dims = [(e.get("dimension").split(":")[-1], (e.text or "").split(":")[-1])
+                for e in c.findall(".//xbrldi:explicitMember", NS)]
+        if len(dims) != 1 or dims[0][0] not in DEBT_AXES or c.findall(".//xbrldi:typedMember", NS):
+            continue
+        p = c.find("xbrli:period", NS)
+        t = p.find("xbrli:instant", NS)
+        if t is None:
+            t = p.find("xbrli:endDate", NS)
+        when = date.fromisoformat(t.text[:10]) if t is not None else None
+        if when is None or abs((when - end).days) > 10:  # this year end only (not last year's balances)
+            continue
+        ctx[c.get("id")] = dims[0][1]
+    raw: dict = {}
+    for el in root:
+        member = ctx.get(el.get("contextRef"))
+        if member is None or el.text is None:
+            continue
+        raw.setdefault(member, {})[el.tag.split("}")[-1]] = el.text.strip()
+    out = []
+    for member, facts in raw.items():
+        row = {"member": member, "name": labels.get(member) or re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", member[:-6] if member.endswith("Member") else member)}
+        for field, concepts in DEBT_FIELDS.items():
+            v = next((facts[c] for c in concepts if c in facts), None)
+            if v is None:
+                continue
+            try:
+                row[field] = v[:10] if field == "maturity" and "-" in v else (
+                    int(float(v)) if field == "maturity" else float(v) / (1e6 if field in ("carrying", "face") else 1))
+            except ValueError:
+                pass
+        mat = row.get("maturity")
+        if isinstance(mat, str) and mat < period_end or isinstance(mat, int) and mat < end.year:
+            continue  # repaid before the year end
+        if row.get("carrying") or row.get("face"):
+            out.append(row)
+    # a filer that tags its notes one by one may also tag a subtotal ("Senior notes and other borrowings") with no
+    # coupon or maturity: leave those out so the list doesn't count the same debt twice
+    if sum(1 for r in out if r.get("maturity")) >= 3:
+        out = [r for r in out if r.get("maturity") or r.get("coupon")]
+    key = lambda r: str(r.get("maturity") or "9999")  # noqa: E731
+    return sorted(out, key=key)
+
+
 def _debt(cik: int, period_end: str) -> dict:
     facts = _sec(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json", timeout=90).json().get("facts", {})
     g = facts.get("us-gaap", {})
@@ -610,6 +673,7 @@ def build_sec(sym: str) -> dict:
     facts: dict = {}
     labels: dict = {}
     filings = []
+    latest = None  # the newest filing's XBRL, for its debt instruments
     for n, i in enumerate(annual):
         acc = r["accessionNumber"][i].replace("-", "")
         try:
@@ -620,6 +684,7 @@ def build_sec(sym: str) -> dict:
             for end, val in v.items():
                 facts.setdefault(k, {}).setdefault(end, val)  # newest filing wins (restated values)
         if n == 0:
+            latest = content
             try:
                 labels = _labels(cik, acc, files)
             except Exception:
@@ -654,6 +719,11 @@ def build_sec(sym: str) -> dict:
         debt = _debt(cik, filings[0]["period"])
     except Exception:
         debt = {}
+    try:
+        if latest is not None and filings[0]["period"] == r["reportDate"][annual[0]]:
+            debt["instruments"] = _parse_debt_instruments(latest, filings[0]["period"], labels)
+    except Exception:
+        pass
     return {"available": True, "cik": cik, "company": title, "filings": filings, "years": years,
             "axes": axes, "segmentOI": oi, "debt": debt, "periodEnd": filings[0]["period"]}
 
@@ -1013,6 +1083,15 @@ def comps(symbol: str, peers: str = ""):
     }
 
 
+def _street(sym: str) -> dict:
+    """52-week range and analyst price targets (Yahoo), for the workbook's football field."""
+    info = yf.Ticker(sym).info or {}
+    out = {k: _f(info.get(src)) for k, src in (("lo52", "fiftyTwoWeekLow"), ("hi52", "fiftyTwoWeekHigh"),
+                                                ("tLow", "targetLowPrice"), ("tMean", "targetMeanPrice"),
+                                                ("tHigh", "targetHighPrice"), ("analysts", "numberOfAnalystOpinions"))}
+    return {k: v for k, v in out.items() if v}
+
+
 def _workbook(a: Assumptions) -> bytes:
     from xlsx_model import build_workbook
     sym = _sym(a.symbol)
@@ -1024,7 +1103,11 @@ def _workbook(a: Assumptions) -> bytes:
         comps_data = comps(sym, peers=a.peers)
     except Exception:
         comps_data = None
-    return build_workbook(fin, sec_data, a.model_dump(), comps_data=comps_data)
+    try:
+        street, _ = saved(f"dcf-street-{sym}", 3600, lambda: _street(sym))
+    except Exception:
+        street = {}
+    return build_workbook({**fin, "street": street}, sec_data, a.model_dump(), comps_data=comps_data)
 
 
 @router.post("/export")

@@ -252,7 +252,8 @@ def test_comps_sheet_refs():
     fin = {"name": "Microsoft Corporation", "financialCurrency": "USD"}
     refs = xlsx_model._comps_sheet(ws, fin, example_comps())
     med = find_row(ws, "B", "Median")
-    assert refs == {"ltm": f"'MSFT_Comps'!$S${med}", "ntm": f"'MSFT_Comps'!$T${med}"}, refs
+    assert refs["ltm"] == f"'MSFT_Comps'!$S${med}" and refs["ntm"] == f"'MSFT_Comps'!$T${med}", refs
+    assert all(ws[f"B{r}"].value == k for k, r in refs["iv"].items()) and refs["iv"]["Minimum"] > med, refs
 
 
 # ---------------------------------------------------------------- Task 5: DCF exit multiple switch
@@ -315,6 +316,67 @@ def test_debt_schedule_rolls_forward_and_drives_interest():
                                                                "debt": {"y1": 2000.0, "y3": 500.0, "after": 40000.0}})
     assert due == {2027: "'MSFT_Debt'!$E$7", 2029: "'MSFT_Debt'!$E$8"}, due
     assert dws["E7"].value == 2000.0 and dws["E8"].value == 500.0
+
+
+def test_summary_and_checks_sheets():
+    """Football field: each method's low-high share price (DCF grids, comps 25th-75th, 52-week, analyst targets) and
+    a floating bar chart; a Checks sheet flags imbalance, negative cash or debt and growth >= WACC; the Cover shows
+    the overall result."""
+    import io
+    import json
+    from openpyxl import load_workbook
+    import xlsx_model
+    fin = json.loads((ROOT / "tests" / "fixtures" / "fin-MSFT.json").read_text(encoding="utf-8"))["v"]
+    fin["street"] = {"lo52": 380.0, "hi52": 520.0, "tLow": 400.0, "tMean": 600.0, "tHigh": 700.0, "analysts": 50}
+    wb = load_workbook(io.BytesIO(xlsx_model.build_workbook(fin, {"available": False}, minimal_assumptions(),
+                                                            comps_data=example_comps())))
+    assert wb.sheetnames[:3] == ["Cover", "MSFT_Summary", "Checks"], wb.sheetnames
+    ws = wb["MSFT_Summary"]
+    perp = find_row(ws, "B", "DCF - Perpetuity Growth")
+    assert ws[f"C{perp}"].value == "=MIN('MSFT_DCF'!$G$62:$I$64)" and ws[f"D{perp}"].value == "=MAX('MSFT_DCF'!$G$62:$I$64)"
+    pe = find_row(ws, "B", "Comps - P / E (LTM)")
+    assert "'MSFT_Comps'!$U$" in ws[f"C{pe}"].value and "QUARTILE" not in ws[f"C{pe}"].value
+    wk = find_row(ws, "B", "52-Week Trading Range")
+    assert (ws[f"C{wk}"].value, ws[f"D{wk}"].value) == (380.0, 520.0)
+    t = find_row(ws, "B", "Analyst Price Targets")
+    assert (ws[f"C{t}"].value, ws[f"D{t}"].value) == (400.0, 700.0) and "50 analysts" in ws[f"G{t}"].value
+    assert len(ws._charts) == 1 and ws._charts[0].grouping == "stacked"
+    ck = wb["Checks"]
+    assert ck["C5"].value.startswith('=IF(COUNTIF(E8:E13,"FLAG")=0,"All OK"')
+    labels = [ck[f"B{r}"].value for r in range(8, 14)]
+    assert labels[:4] == ["Balance sheet balances (every year)", "Cash stays positive (forecast)",
+                          "Debt stays positive (forecast)", "Terminal growth below WACC"], labels
+    assert ck["C11"].value == "='MSFT_DCF'!$G$11-'MSFT_DCF'!$G$12"
+    assert any(wb["Cover"][f"J{r}"].value == "='Checks'!$C$5" for r in range(14, 40))
+
+
+def test_debt_instruments_from_the_10k():
+    """Each note the 10-K tags on a debt-instrument axis at the year end: coupon, face, carrying value, maturity.
+    Notes repaid before the year end and last year's balances are left out."""
+    xml = b"""<xbrl xmlns="http://www.xbrl.org/2003/instance" xmlns:xbrli="http://www.xbrl.org/2003/instance"
+      xmlns:xbrldi="http://xbrl.org/2006/xbrldi" xmlns:us-gaap="http://fasb.org/us-gaap/2025">
+      <xbrli:context id="a"><xbrli:entity><xbrli:segment><xbrldi:explicitMember dimension="us-gaap:DebtInstrumentAxis">x:Notes2030Member</xbrldi:explicitMember></xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2026-05-31</xbrli:instant></xbrli:period></xbrli:context>
+      <xbrli:context id="b"><xbrli:entity><xbrli:segment><xbrldi:explicitMember dimension="us-gaap:DebtInstrumentAxis">x:Notes2030Member</xbrldi:explicitMember></xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2025-05-31</xbrli:instant></xbrli:period></xbrli:context>
+      <xbrli:context id="c"><xbrli:entity><xbrli:segment><xbrldi:explicitMember dimension="us-gaap:DebtInstrumentAxis">x:Notes2025Member</xbrldi:explicitMember></xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2026-05-31</xbrli:instant></xbrli:period></xbrli:context>
+      <us-gaap:DebtInstrumentCarryingAmount contextRef="a">1500000000</us-gaap:DebtInstrumentCarryingAmount>
+      <us-gaap:DebtInstrumentFaceAmount contextRef="a">1500000000</us-gaap:DebtInstrumentFaceAmount>
+      <us-gaap:DebtInstrumentInterestRateStatedPercentage contextRef="a">0.042</us-gaap:DebtInstrumentInterestRateStatedPercentage>
+      <us-gaap:DebtInstrumentMaturityDate contextRef="a">2030-09-27</us-gaap:DebtInstrumentMaturityDate>
+      <us-gaap:DebtInstrumentCarryingAmount contextRef="b">9999000000</us-gaap:DebtInstrumentCarryingAmount>
+      <us-gaap:DebtInstrumentCarryingAmount contextRef="c">700000000</us-gaap:DebtInstrumentCarryingAmount>
+      <us-gaap:DebtInstrumentMaturityDate contextRef="c">2025-07-10</us-gaap:DebtInstrumentMaturityDate>
+    </xbrl>"""
+    rows = dcf._parse_debt_instruments(xml, "2026-05-31", {"Notes2030Member": "4.20% senior notes due 2030"})
+    assert rows == [{"member": "Notes2030Member", "name": "4.20% senior notes due 2030", "carrying": 1500.0,
+                     "face": 1500.0, "coupon": 0.042, "maturity": "2030-09-27"}], rows
+    import xlsx_model
+    from openpyxl import Workbook
+    ws = Workbook().active
+    ws.title = "X_Debt"
+    xlsx_model._debt_sheet(ws, {"name": "X"}, {"periodEnd": "2026-05-31", "debt": {"y1": 10.0, "instruments": rows}})
+    r = find_row(ws, "C", "4.20% senior notes due 2030")
+    assert (ws[f"D{r}"].value, ws[f"E{r}"].value, ws[f"F{r}"].value) == (0.042, 1500.0, 1500.0)
+    assert str(ws[f"D{r + 1}"].value).startswith("=IFERROR(SUMPRODUCT(") and ws[f"E{r + 1}"].value == f"=SUM(E{r}:E{r})"
 
 
 # ---------------------------------------------------------------- bug found while checking Task 6
