@@ -36,6 +36,7 @@ export function initCommandPalette() {
     {label: "Bond ETFs Screener", sub: "Credit quality & yield screener", href: "/screener.html#bond-etfs"},
     {label: "Options Lab", sub: "Vol surface, earnings IV crush & strategy builder", href: "/options.html"},
     {label: "Fixed Income Overview", sub: "10Y benchmarks, cycle read, yield curves & Fed path", href: "/rates.html"},
+    {label: "Global Macro Atlas", sub: "OECD cycle quadrant, regional comps scorecard & country compare", href: "/global.html"},
     {label: "Prediction Markets (Polymarket)", sub: "Fed, BoC, CPI/recession & Iran odds", href: "/rates.html?view=polymarket"},
     {label: "Yield Curve Analyzer", sub: "Curve overlays, spreads, butterflies & matrix", href: "/curves.html"},
     {label: "Equities Heatmap & Movers", sub: "Sector treemap, gainers/losers & market breadth", href: "/equities.html?view=market"},

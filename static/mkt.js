@@ -1,4 +1,5 @@
 import {$, cls, compact, esc, getJSON, marketOpen, num, pct, quoteUrl, refetchIfStale} from "/lib/format.js";
+import {drawIn} from "/lib/motion.js";
 
 // Market-wide widgets shared by the FX & Commodities page (cc.html) and the Equities page (equities.html):
 // sortable instrument tables, currency converter, cross-rate matrix, currency strength, stock heatmap and movers.
@@ -40,6 +41,7 @@ function mkTable(el, id, rows, kind) {
       <td class="num"><b>${num(r.price, mkDec(r.price, kind))}</b></td>
       ${["d1", "w1", "m1", "ytd", "y1"].map(k => `<td class="num ${cls(r[k])}">${mkPct(r[k])}</td>`).join("")}
       <td>${mkRange(r)}</td></tr>`).join("")}</tbody></table></div>`;
+  el.querySelectorAll("tr[data-s]").forEach(tr => drawIn(tr.querySelector(".mk-spark"), "once:mk:" + tr.dataset.s));
   el.querySelectorAll("th[data-k]:not(.nosort)").forEach(th => th.onclick = () => {
     const k = th.dataset.k;
     if (st.k === k) st.dir = -st.dir; else { st.k = k; st.dir = 1; }

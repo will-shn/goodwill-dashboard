@@ -701,8 +701,9 @@ def _search_news(query: str, days: Any = None, since: Any = None, until: Any = N
         days = max(1, min(7, int(days or 2)))
     except (TypeError, ValueError):
         days = 2
-    if start:  # enough whole days to reach back to the start of the window
-        days = max(1, min(7, (now - start).days + 1))
+    if start:  # enough whole days to reach back to the start of the window: count calendar days (New York), not
+        # elapsed 24-hour blocks, which gave 1 day for "since yesterday 16:00" asked before 4 p.m.
+        days = max(1, min(7, (now.date() - start.astimezone(et).date()).days + 1))
     seen, out = set(), []
     for i in sorted(_gn(query, days=days, limit=100 if start or end else 40),
                     key=lambda i: i.get("published") or "", reverse=True):

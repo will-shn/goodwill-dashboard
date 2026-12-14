@@ -32,10 +32,17 @@ IPC_PORT = 47891
 
 WM_GETMINMAXINFO = 0x0024
 WM_NCDESTROY = 0x0082
+WM_NCCALCSIZE = 0x0083
 WM_POWERBROADCAST = 0x0218
 PBT_APMRESUMESUSPEND = 0x0007
 PBT_APMRESUMEAUTOMATIC = 0x0012
 GWLP_WNDPROC = -4
+GWL_STYLE = -16
+WS_CAPTION = 0x00C00000
+WS_SYSMENU = 0x00080000
+WS_THICKFRAME = 0x00040000
+WS_MINIMIZEBOX = 0x00020000
+WS_MAXIMIZEBOX = 0x00010000
 MONITOR_DEFAULTTONEAREST = 2
 ABM_GETSTATE = 0x00000004
 ABM_GETTASKBARPOS = 0x00000005
@@ -45,7 +52,9 @@ HWND_TOPMOST = -1
 HWND_NOTOPMOST = -2
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
+SWP_NOZORDER = 0x0004
 SWP_NOACTIVATE = 0x0010
+SWP_FRAMECHANGED = 0x0020
 WM_SETICON = 0x0080
 ICON_SMALL = 0
 ICON_BIG = 1
@@ -54,8 +63,12 @@ LR_LOADFROMFILE = 0x0010
 LR_DEFAULTSIZE = 0x0040
 WM_NCLBUTTONDOWN = 0x00A1
 HTCAPTION = 2
+SW_HIDE = 0
 SW_MAXIMIZE = 3
+SW_SHOW = 5
+SW_MINIMIZE = 6
 SW_RESTORE = 9
+DWMWA_TRANSITIONS_FORCEDISABLED = 3
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWCP_ROUND = 2
@@ -289,10 +302,67 @@ def _work_area_for_hwnd(hwnd: int) -> tuple[int, int, int, int] | None:
         return None
 
 
-def _style_window(win) -> None:
+def _enable_native_animations(hwnd: int) -> None:
+    """Restore Win11 DWM open/close/minimize/restore animations on a frameless window.
+
+    Frameless WinForms windows lack WS_CAPTION/WS_MINIMIZEBOX, so DWM treats them as popups
+    and skips animations. Adding those styles while handling WM_NCCALCSIZE (returning 0)
+    keeps the window completely frameless while re-enabling native taskbar and open/close transitions.
+    """
+    if not hwnd or hwnd in _SUBCLASSES:
+        return
+    try:
+        u32 = ctypes.windll.user32
+        get_wl = getattr(u32, "GetWindowLongPtrW", u32.GetWindowLongW)
+        set_wl = getattr(u32, "SetWindowLongPtrW", u32.SetWindowLongW)
+        get_wl.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        get_wl.restype = ctypes.c_ssize_t
+        set_wl.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+        set_wl.restype = ctypes.c_ssize_t
+        call_wp = u32.CallWindowProcW
+        call_wp.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+        call_wp.restype = ctypes.c_ssize_t
+
+        orig = get_wl(hwnd, GWLP_WNDPROC)
+        if not orig:
+            return
+
+        def _wndproc(h, msg, wp, lp):
+            if msg == WM_NCCALCSIZE and wp != 0:
+                return 0
+            if msg == WM_NCDESTROY:
+                set_wl(h, GWLP_WNDPROC, orig)
+                _SUBCLASSES.pop(hwnd, None)
+            return call_wp(orig, h, msg, wp, lp)
+
+        cb = _WNDPROC(_wndproc)
+        _SUBCLASSES[hwnd] = (cb, orig)
+        set_wl(hwnd, GWLP_WNDPROC, ctypes.cast(cb, ctypes.c_void_p).value)
+
+        style = get_wl(hwnd, GWL_STYLE)
+        style |= WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU
+        set_wl(hwnd, GWL_STYLE, style)
+
+        try:
+            dwm = ctypes.windll.dwmapi
+            disabled = ctypes.c_int(0)
+            dwm.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), DWMWA_TRANSITIONS_FORCEDISABLED, ctypes.byref(disabled), ctypes.sizeof(disabled))
+        except Exception:
+            pass
+
+        u32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+        u32.SetWindowPos.restype = ctypes.c_int
+        u32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)
+    except Exception:
+        pass
+
+
+def _style_window(win, native_anim: bool = True) -> None:
     hwnd = _get_hwnd(win)
     if not hwnd:
         return
+    if native_anim:
+        _enable_native_animations(hwnd)
     try:
         dwm = ctypes.windll.dwmapi
         dark = ctypes.c_int(1)
@@ -381,7 +451,7 @@ def _toggle_ticker_bar() -> dict[str, bool]:
     _TICKER_WIN[0] = tb_win
 
     def _on_shown():
-        _style_window(tb_win)
+        _style_window(tb_win, native_anim=False)
         _set_topmost(_get_hwnd(tb_win), True)
 
     tb_win.events.shown += lambda: _on_ui(tb_win, _on_shown)
@@ -401,8 +471,17 @@ class JsApi:
         self._win = win
 
     def minimize(self) -> None:
-        if self._win:
-            _on_ui(self._win, self._win.minimize)
+        if not self._win:
+            return
+
+        def _min():
+            hwnd = _get_hwnd(self._win)
+            if hwnd:
+                ctypes.windll.user32.ShowWindow(ctypes.c_void_p(hwnd), SW_MINIMIZE)
+            else:
+                self._win.minimize()
+
+        _on_ui(self._win, _min)
 
     def set_topmost(self, on: bool | None = None) -> dict[str, bool]:
         if not self._win:
@@ -530,11 +609,14 @@ class TrayController:
     def show_window(self, url: str | None = None) -> None:
         def _do():
             try:
-                self.win.show()
-                self.win.restore()
                 hwnd = _get_hwnd(self.win)
+                u32 = ctypes.windll.user32
                 if hwnd:
-                    ctypes.windll.user32.SetForegroundWindow(hwnd)
+                    u32.ShowWindow(ctypes.c_void_p(hwnd), SW_RESTORE if u32.IsIconic(ctypes.c_void_p(hwnd)) else SW_SHOW)
+                    u32.SetForegroundWindow(ctypes.c_void_p(hwnd))
+                else:
+                    self.win.show()
+                    self.win.restore()
                 if url:
                     full = f"http://127.0.0.1:8000{url}" if url.startswith("/") else url
                     self.win.load_url(full)

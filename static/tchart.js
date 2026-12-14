@@ -1,5 +1,5 @@
 import {$, cls, compact, esc, getJSON, marketOpen, num} from "/lib/format.js";
-import {REDUCED, initSegs, setPill} from "/lib/motion.js";
+import {REDUCED, animate, initSegs, setPill, softEase} from "/lib/motion.js";
 import {TCX} from "/tchart-ext.js";
 
 // Advanced chart for the quote page's Chart tab. Canvas candlesticks with volume; 8 intervals (1m to 1M); candle,
@@ -456,6 +456,7 @@ export const TChart = (() => {
     D = prep(d);
     S.interval = d.interval;
     calcAll();
+    revealIn();
     S.yman = null;
     if (how.range) setRange(how.range);
     else if (how.custom) setCustomRange(how.custom[0], how.custom[1]);
@@ -559,6 +560,18 @@ export const TChart = (() => {
 
   // ================================================================ rendering
   const schedule = () => { if (!raf) raf = requestAnimationFrame(draw); };
+  // draw-in: a freshly loaded series sweeps in from the left (REV is the revealed share of the plot width)
+  let REV = 1, revStop = null;
+  function revealIn() {
+    if (REDUCED) return;
+    revStop?.(); REV = 0;
+    let t = 0;
+    revStop = animate(dt => {
+      t += dt; REV = softEase(Math.min(1, t / 0.9)); schedule();
+      if (t < 0.9) return;
+      REV = 1; revStop = null; return false;
+    });
+  }
   function strokeArr(arr, from, to, yf, breakDay) {
     ctx.beginPath(); let pen = false;
     for (let i = from; i <= to && i < arr.length; i++) {
@@ -692,7 +705,7 @@ export const TChart = (() => {
     ctx.fillStyle = c.t2; ctx.textAlign = "left";
     for (const t of ticks) ctx.fillText(pct ? fmtPct(t.v) : num(t.v, step ? Math.max(decFor(t.v), Math.min(6, stepDec(step))) : decFor(t.v)), PW + 6, t.y);
 
-    ctx.save(); ctx.beginPath(); ctx.rect(0, p.top, PW, p.h); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.rect(0, p.top, PW * REV, p.h); ctx.clip();
     // volume, in the bottom fifth
     if (volK >= 0) {
       let mv = 0;
@@ -1037,7 +1050,7 @@ export const TChart = (() => {
     ctx.fillStyle = c.t2; ctx.textAlign = "left";
     for (const [y, v] of ticks) ctx.fillText(p.fmt === "big" ? compact(v) : p.fmt === "price" ? fmtP(v) : num(v, stepDec(step)), PW + 6, y);
     if (hidden) return;
-    ctx.save(); ctx.beginPath(); ctx.rect(0, p.top + 1, PW, p.h - 1); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.rect(0, p.top + 1, PW * REV, p.h - 1); ctx.clip();
     if (o.band) { ctx.fillStyle = rgba("#7e57c2", .08); const ya = p.y(o.band[1]), yb = p.y(o.band[0]); ctx.fillRect(0, ya, PW, yb - ya); }
     ctx.strokeStyle = c.t3; ctx.setLineDash([3, 4]); ctx.lineWidth = 1; ctx.beginPath();
     for (const lv of o.levels || []) { const y = Math.round(p.y(lv)) + .5; ctx.moveTo(0, y); ctx.lineTo(PW, y); }

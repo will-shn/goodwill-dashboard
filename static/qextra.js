@@ -1,6 +1,7 @@
 import {drawChart} from "/lib/charts.js";
 import {$, cls, compact, esc, getJSON, num, pct, quoteUrl, refetchIfStale} from "/lib/format.js";
 import {mkDec, mkRowClicks} from "/mkt.js";
+import {drawIn} from "/lib/motion.js";
 
 // Quote page extras, by instrument kind (/api/instr/info, /seasonality, /analysis):
 //   FX pairs:  converter, the two currencies and their central banks, related pairs
@@ -111,6 +112,7 @@ export const QX = (() => {
       + `<path d="${path("weekAgo")}" fill="none" stroke="var(--text-3)" stroke-width="1.5" stroke-dasharray="4 3"/>`
       + `<path d="${path("price")}" fill="none" stroke="var(--accent)" stroke-width="2.2"/>`
       + curve.map((c, i) => `<circle cx="${X(i)}" cy="${Y(c.price)}" r="3" fill="var(--accent)"/>`).join("");
+    drawIn(svg, curve[0].symbol);
     const tip = $("qxCurveTip");
     svg.onmousemove = e => {
       const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(curve.length - 1, Math.round(((e.clientX - r.left) / r.width * W - L) / (W - L - R) * (curve.length - 1))));

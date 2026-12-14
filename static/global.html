@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Macro Atlas</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="global">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">Markets</a>
+  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html">Macro &amp; Rates</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero">
+    <div class="muted" id="glAsOf">Loading global macro atlas…</div>
+    <h1>Global Macro Atlas</h1>
+    <p class="m-lede">Business-cycle positioning, regional macro comps, and country-by-country fundamentals across 25 economies.</p>
+  </section>
+
+  <!-- 1. Global Cycle Quadrant (Hero Visual) -->
+  <section class="m-sec">
+    <div class="card">
+      <div class="card-h top-align">
+        <div>
+          <h2>Global cycle quadrant</h2>
+          <div class="muted" id="quadSub">OECD Composite Leading Indicator level vs. momentum; click a country to inspect or compare</div>
+        </div>
+        <div class="gl-ctrl-row">
+          <div class="seg" id="quadMetric">
+            <button data-m="cli" class="on">CLI (G20)</button>
+            <button data-m="bci">Business confidence (All 25)</button>
+          </div>
+          <div class="seg" id="quadMom">
+            <button data-w="3m" class="on">3M change</button>
+            <button data-w="6m">6M change</button>
+          </div>
+          <div class="seg" id="quadReg">
+            <button data-r="All" class="on">All</button>
+            <button data-r="North America">NA</button>
+            <button data-r="Europe">Europe</button>
+            <button data-r="Asia-Pacific">Asia-Pacific</button>
+            <button data-r="LATAM">LATAM</button>
+            <button data-r="EMEA">EMEA</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-wrap gl-quad-wrap">
+        <svg class="chart gl-quad-svg" id="quadChart" preserveAspectRatio="none"></svg>
+        <div class="tip" id="quadTip"></div>
+      </div>
+
+      <div class="gl-phase-strip" id="phaseStrip"></div>
+    </div>
+  </section>
+
+  <!-- 2. Regional Comps Rollup -->
+  <section class="m-sec">
+    <div class="card">
+      <div class="card-h top-align">
+        <div>
+          <h2>Regional comps summary</h2>
+          <div class="muted">Median macro, rate, fiscal, and market metrics across regions and market tiers (click a region to filter the scorecard)</div>
+        </div>
+      </div>
+      <div class="pf-tbl-wrap" id="regCompsTable"><div class="empty">Loading regional comps…</div></div>
+    </div>
+  </section>
+
+  <!-- 3. Country Comps Scorecard -->
+  <section class="m-sec">
+    <div class="card">
+      <div class="card-h top-align">
+        <div>
+          <h2>Country comps scorecard</h2>
+          <div class="muted" id="scSub">Sortable cross-country fundamentals with live regional quartiles and medians</div>
+        </div>
+        <div class="gl-ctrl-row">
+          <button class="toggle" id="glCsvBtn" title="Export filtered scorecard as CSV">Export CSV</button>
+        </div>
+      </div>
+
+      <div class="gl-toolbar">
+        <div class="seg" id="scReg">
+          <button data-r="All" class="on">All</button>
+          <button data-r="North America">North America</button>
+          <button data-r="Europe">Europe</button>
+          <button data-r="Asia-Pacific">Asia-Pacific</button>
+          <button data-r="LATAM">LATAM</button>
+          <button data-r="EMEA">EMEA</button>
+        </div>
+        <div class="seg" id="scTier">
+          <button data-g="All" class="on">All</button>
+          <button data-g="DM">DM</button>
+          <button data-g="EM">EM</button>
+        </div>
+        <div class="seg" id="scCols">
+          <button data-c="overview" class="on">Overview</button>
+          <button data-c="rates">Rates &amp; FX</button>
+          <button data-c="fiscal">Fiscal &amp; external</button>
+          <button data-c="markets">Markets &amp; structure</button>
+        </div>
+      </div>
+
+      <div class="pf-tbl-wrap" id="scorecardTable"><div class="empty">Loading country scorecard…</div></div>
+      <div class="footnote" id="glFootnote">Sources: OECD SDMX, BIS SDMX, Eurostat, IMF WEO (DBnomics), World Bank v2, Yahoo Finance.</div>
+    </div>
+  </section>
+
+  <!-- 4. Country Dossier & Head-to-Head Compare -->
+  <section class="m-sec" id="dossierSec">
+    <div class="card">
+      <div class="card-h top-align">
+        <div>
+          <h2>Country dossier &amp; head-to-head compare</h2>
+          <div class="muted" id="cmpSub">Select up to 4 countries from the quadrant or scorecard to compare side by side</div>
+        </div>
+        <div class="gl-cmp-bar">
+          <div class="gl-cmp-pills" id="cmpPills"></div>
+          <select class="gl-select" id="cmpAdd" aria-label="Add country to compare">
+            <option value="">+ Add country…</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="gl-dossier-grid">
+        <div class="pf-tbl-wrap" id="cmpTable"><div class="empty">Select countries to compare…</div></div>
+        <div class="gl-cmp-chart-col">
+          <div class="gl-cmp-chart-head">
+            <div class="ex-h" id="cmpChartTitle">24-month trajectory</div>
+            <div class="seg" id="cmpSeries">
+              <button data-s="cli" class="on">OECD CLI</button>
+              <button data-s="bci">Business conf.</button>
+              <button data-s="reer">BIS REER</button>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <svg class="chart tall" id="cmpChart" preserveAspectRatio="none"></svg>
+            <div class="tip" id="cmpTip"></div>
+          </div>
+          <div class="lg" id="cmpLegend"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module" src="/global.js"></script>
+</body>
+</html>

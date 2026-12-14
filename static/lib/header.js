@@ -81,10 +81,11 @@ export const NAV_CONFIG = [
   },
   {
     label: "Macro & Rates", href: "/rates.html",
-    matchPaths: ["/rates.html", "/curves.html", "/macro.html", "/polymarket.html"],
+    matchPaths: ["/rates.html", "/curves.html", "/macro.html", "/polymarket.html", "/global.html"],
     groups: [
       {title: "Overview & Tools", items: [
         {label: "Overview — Graphs & Cycle", href: "/rates.html"},
+        {label: "Global Macro Atlas", href: "/global.html"},
         {label: "Curve Analyzer", href: "/curves.html"},
         {label: "Prediction Markets", href: "/rates.html?view=polymarket"},
       ]},

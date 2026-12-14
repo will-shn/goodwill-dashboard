@@ -1,5 +1,6 @@
 import {$, cls, compact, esc, fmtD, getJSON, logoImg, num, refetchIfStale} from "/lib/format.js";
 import {mkRowClicks} from "/mkt.js";
+import {drawIn} from "/lib/motion.js";
 
 // Earnings hub (Equities page, ?view=earnings): the coming weeks' reports for your stocks, your watchlist and the
 // large US and Canadian names, each with what the options market prices against how the stock usually moves, its beat
@@ -108,6 +109,7 @@ import {mkRowClicks} from "/mkt.js";
       html += row(r);
     }
     body.innerHTML = html;
+    body.querySelectorAll("tr[data-s]").forEach(tr => drawIn(tr.querySelector(".eh-bars"), "once:eh:" + tr.dataset.s));
   }
 
   function renderRecent() {

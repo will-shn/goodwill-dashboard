@@ -22,7 +22,8 @@ from cache import saved, warm
 router = APIRouter(prefix="/api/polymarket")
 GAMMA_SEARCH = "https://gamma-api.polymarket.com/public-search"
 GAMMA_EVENTS = "https://gamma-api.polymarket.com/events"
-CLOB_HISTORY = "https://clob.polymarket.com/prices-history"
+# The old clob.polymarket.com/prices-history was retired (HTTP 410); this is its replacement.
+PRICE_HISTORY = "https://data-api.polymarket.com/v2/prices-history"
 UA = {"User-Agent": "MarketsDashboard/1.0"}
 
 CATEGORIES: list[tuple[str, str, list[str]]] = [
@@ -276,26 +277,27 @@ def get_event(slug: str):
     return {**data, "stale": stale}
 
 
-RANGE_MAP = {
-    "1D": ("1d", 10),
-    "1W": ("1w", 60),
-    "1M": ("1m", 120),
-    "ALL": ("max", 720),
+RANGE_MAP = {  # range -> (interval, bucket seconds)
+    "1D": ("1d", 600),
+    "1W": ("1w", 3600),
+    "1M": ("1m", 7200),
+    "ALL": ("max", 43200),
 }
 
 
-def _fetch_token_history(tid: str, interval: str, fidelity: int) -> tuple[str, list[dict[str, float]]]:
+def _fetch_token_history(tid: str, interval: str, bucket: int) -> tuple[str, list[dict[str, float]]]:
     try:
         r = requests.get(
-            CLOB_HISTORY,
-            params={"market": tid, "interval": interval, "fidelity": fidelity},
+            PRICE_HISTORY,
+            params={"token_id": tid, "interval": interval, "bucket_seconds": bucket},
             headers=UA,
             timeout=10,
         )
         if r.status_code != 200:
             return tid, []
-        pts = (r.json() or {}).get("history") or []
-        return tid, [{"t": int(x["t"]), "p": round(_f(x["p"]) * 100.0, 2)} for x in pts if "t" in x and "p" in x]
+        pts = (r.json() or {}).get("data") or []
+        return tid, [{"t": int(x["timestamp"]), "p": round(_f(x["price"]) * 100.0, 2)}
+                     for x in pts if "timestamp" in x and "price" in x]
     except Exception:
         return tid, []
 
@@ -305,9 +307,9 @@ def get_history(tokens: str, range: str = "1M"):
     tids = [t.strip() for t in (tokens or "").split(",") if t.strip()][:6]
     if not tids:
         return {"range": range, "series": {}}
-    interval, fidelity = RANGE_MAP.get(range.upper(), RANGE_MAP["1M"])
+    interval, bucket = RANGE_MAP.get(range.upper(), RANGE_MAP["1M"])
     with ThreadPoolExecutor(max_workers=6) as pool:
-        res = list(pool.map(lambda tid: _fetch_token_history(tid, interval, fidelity), tids))
+        res = list(pool.map(lambda tid: _fetch_token_history(tid, interval, bucket), tids))
     return {"range": range.upper(), "series": dict(res)}
 
 

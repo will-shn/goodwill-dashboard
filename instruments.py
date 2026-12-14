@@ -476,6 +476,17 @@ def equities(market: str = "us", n: int = 300):
     data, stale = screener.universe(market)
     rows = [r for r in data["rows"] if r["k"] == "common" and r["v"].get("marketCap") and r["v"].get("regularMarketPrice")
             and r["v"].get("regularMarketChangePercent") is not None]
+    # Deduplicate dual-class share listings (e.g. GOOGL/GOOG, BRK-A/BRK-B, RCI-A.TO/RCI-B.TO) so the same
+    # company isn't double-counted in the heatmap, movers, or sector weights; keep the most liquid class.
+    best_by_co = {}
+    for r in rows:
+        key = (re.sub(r"[^a-z0-9]+", "", (r.get("n") or r["s"]).lower()), r.get("sec") or "")
+        v = r["v"]
+        liq = ((v.get("regularMarketVolume") or 0) * (v.get("regularMarketPrice") or 0), v["marketCap"])
+        prev = best_by_co.get(key)
+        if prev is None or liq > prev[0]:
+            best_by_co[key] = (liq, r)
+    rows = [r for _, r in best_by_co.values()]
 
     def slim(r):
         v = r["v"]

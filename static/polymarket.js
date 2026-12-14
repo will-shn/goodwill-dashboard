@@ -1,5 +1,6 @@
 import {$, cls, esc, getJSON, num} from "/lib/format.js";
 import {initHeader} from "/lib/header.js";
+import {drawIn} from "/lib/motion.js";
 
 /* Polymarket Analyzer — quote-style page with multi-outcome probability chart */
 (() => {
@@ -129,6 +130,7 @@ import {initHeader} from "/lib/header.js";
       lines += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
     svg.innerHTML = grid + lines + `<line id="pmCross" x1="0" y1="${pad.t}" x2="0" y2="${H - pad.b}" stroke="var(--text-3)" stroke-dasharray="3 3" visibility="hidden"/>`;
+    drawIn(svg, `${EV?.slug || EV?.id || ""}|${RANGE}|${outs.map(o => o.tokenId).join(",")}`);
 
     const cross = svg.querySelector("#pmCross");
     svg.onmousemove = e => {

@@ -7,9 +7,9 @@
      polls every 15 s, so a poll never gets the previous poll's answer.
    - POST requests, exports, and notifications are never cached.
 */
-const CACHE = "gw-v7";
+const CACHE = "gw-v12";
 const NO_CACHE_API = ["/api/export", "/api/dcf/export", "/api/tearsheet", "/api/notifications", "/api/chat", "/api/alerts", "/api/screener/meta"];
-const LIVE_API = ["/api/quote", "/api/history"];
+const LIVE_API = ["/api/quote", "/api/history", "/api/polymarket/history"];
 const LIVE_MAX_AGE = 10000;
 const INFLIGHT = new Map();  // url -> Promise<Response>: live requests on their way, shared by identical ones
 // A hover warm-up (X-GW-Warm, common.js warmQuote) outlives the page that asked for it: the page it opens takes its

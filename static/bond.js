@@ -1,5 +1,6 @@
 import {$, cls, compact, esc, num} from "/lib/format.js";
 import {initHeader} from "/lib/header.js";
+import {drawIn} from "/lib/motion.js";
 
 // Treasury page: /bond.html?cusip=XXXXXXXXX, opened from the screener's Treasuries list.
 // Data: /api/screener/bond/{cusip} (TreasuryDirect prices and auctions; measures computed in bonds.py).
@@ -167,6 +168,7 @@ function drawCurve() {
     s += `<circle class="b-pt this" cx="${x}" cy="${y}" r="6.5"/><text class="b-me" x="${x + (left ? -10 : 10)}" y="${y - 10}" text-anchor="${left ? "end" : "start"}">${num(me.ytm, 3)}%</text>`;
   }
   svg.innerHTML = s;
+  drawIn(svg, d.cusip);
   $("curveSub").textContent = `${pts.length} ${d.type === "TIPS" ? "TIPS" : d.type === "FRN" ? "FRNs" : "bills, notes and bonds"}`;
 }
 function drawPY() {
@@ -188,6 +190,7 @@ function drawPY() {
   s += `<circle class="b-pt this" cx="${sx(v.ytm)}" cy="${sy(v.price)}" r="5.5"><title>Today: ${num(v.ytm, 3)}% · ${num(v.price, 3)}</title></circle>`;
   svg.innerHTML = `<defs><clipPath id="pyClip"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - Bt}"/></clipPath></defs>`
     + s.replace('<line class="b-tan"', '<line clip-path="url(#pyClip)" class="b-tan"');
+  drawIn(svg, d.cusip);
 }
 
 // ---------- load

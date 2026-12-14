@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -130,15 +131,31 @@ def _ticker_info(sym: str) -> dict:
     def load():
         t = yf.Ticker(sym)
         fi = t.fast_info
+        spot, prev, ccy = None, float("nan"), None
         try:
-            out = {"spot": float(fi["last_price"]), "currency": fi.get("currency")}
+            spot = float(fi["last_price"])
+            ccy = fi.get("currency")
         except Exception:
-            raise HTTPException(404, f"No price data for {sym} on Yahoo")
+            spot = None
         try:
             prev = float(fi["regular_market_previous_close"])
         except Exception:
-            prev = float("nan")
-        out["prev"] = prev if math.isfinite(prev) and prev > 0 else float(fi["previous_close"])
+            try:
+                prev = float(fi["previous_close"])
+            except Exception:
+                prev = float("nan")
+        if spot is None or not math.isfinite(spot) or spot <= 0:
+            try:
+                closes = t.history(period="5d")["Close"].dropna()
+                if len(closes):
+                    spot = float(closes.iloc[-1])
+                    if (not math.isfinite(prev) or prev <= 0) and len(closes) >= 2:
+                        prev = float(closes.iloc[-2])
+            except Exception:
+                pass
+        if spot is None or not math.isfinite(spot) or spot <= 0:
+            raise HTTPException(404, f"No price data for {sym} on Yahoo")
+        out = {"spot": spot, "currency": ccy, "prev": prev if math.isfinite(prev) and prev > 0 else spot}
         try:
             info = t.info
         except Exception:
@@ -154,7 +171,13 @@ def _ticker_info(sym: str) -> dict:
         except Exception:
             pass
         out["earnings"] = earn
-        out["expiries"] = list(t.options or [])
+        exps = list(t.options or [])
+        if not exps:
+            time.sleep(0.5)
+            exps = list(yf.Ticker(sym).options or [])
+        if not exps:
+            raise HTTPException(404, f"No listed options for {sym} on Yahoo (US-listed names only)")
+        out["expiries"] = exps
         return out
     return cached(f"opt:info:{sym}", 300, load)
 

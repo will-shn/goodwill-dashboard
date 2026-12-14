@@ -22,7 +22,7 @@ export function initBriefPlayer() {
       <div class="bp-info">
         <span class="chat-orb sm"></span>
         <div class="bp-txt">
-          <b id="bpTitle">Morning Market Brief</b>
+          <b id="bpTitle">Daily Market Brief</b>
           <span id="bpTime">0:00 / 0:00</span>
         </div>
       </div>
@@ -56,7 +56,7 @@ export function initBriefPlayer() {
   }
 
   function notify() {
-    $("bpTitle").textContent = ST.title || "Morning Market Brief";
+    $("bpTitle").textContent = ST.title || "Daily Market Brief";
     $("bpTime").textContent = ST.loading ? "Generating voice…" : `${fmtT(ST.time)} / ${fmtT(ST.duration)}`;
     const pb = $("bpPlay");
     pb.textContent = ST.loading ? "…" : (ST.playing ? "⏸" : "▶");

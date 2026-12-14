@@ -13,8 +13,8 @@ const DAY_MS = 86400000;
 // ---------- greeting + portfolio glance
 function renderHello() {
   const p = etParts(), h = +p.hour;
-  $("hHello").textContent = h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-  $("hDate").textContent = new Date().toLocaleDateString("en-CA", {weekday: "long", month: "long", day: "numeric", timeZone: "America/Toronto"});
+  $("hDate").textContent = "Markets overview";
+  $("hHello").textContent = new Date().toLocaleDateString("en-CA", {weekday: "long", month: "long", day: "numeric", timeZone: "America/Toronto"});
   const open = marketOpen();
   $("mktDot").classList.toggle("open", open);
   $("mktText").textContent = open ? "Markets open" : "Markets closed";
@@ -424,7 +424,7 @@ function initMorningBrief() {
     MB.busy = true;
     if (params) {
       setCollapsed(false);
-      $("mbBody").innerHTML = `<div class="mb-loading"><span class="chat-dots"><i></i><i></i><i></i></span><span>Synthesizing Canadian &amp; US rates, equities, Europe &amp; Iran…</span></div>`;
+      $("mbBody").innerHTML = `<div class="mb-loading"><thinking-orb state="composing" size="20"></thinking-orb><span>Synthesizing Canadian &amp; US rates, equities, Europe &amp; Iran…</span></div>`;
       $("mbRefresh").disabled = true;
     }
     try {
@@ -482,7 +482,7 @@ function initMorningBrief() {
     try {
       await window.BriefPlayer.start({
         key,
-        title: MB.brief.headline || "Morning Market Brief",
+        title: MB.brief.headline || "Daily Market Brief",
         script: spoken,
         voice,
         rate: SPEEDS[MB.speedIdx],

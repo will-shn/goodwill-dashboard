@@ -15,6 +15,7 @@ SUITES = [
     ("test_research.py", [PY, str(ROOT / "tests" / "test_research.py")]),
     ("test_backend.py", [PY, str(ROOT / "tests" / "test_backend.py")]),
     ("test_frontend.py", [PY, str(ROOT / "tests" / "test_frontend.py")]),
+    ("test_global.py", [PY, str(ROOT / "tests" / "test_global.py")]),
 ]
 if shutil.which("node"):
     SUITES.append(("test_chart.js", ["node", str(ROOT / "tests" / "test_chart.js")]))

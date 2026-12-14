@@ -2,6 +2,7 @@ import {drawChart} from "/lib/charts.js";
 import {registerChart} from "/lib/export.js";
 import {$, cls, esc, getJSON, marketOpen, num, pct, quoteUrl, refetchIfStale} from "/lib/format.js";
 import {initHeader} from "/lib/header.js";
+import {drawIn} from "/lib/motion.js";
 
 // Cross-Asset & Regimes page (/crossasset.html)
 (() => {
@@ -129,6 +130,7 @@ import {initHeader} from "/lib/header.js";
       + `<path d="${pathB}" fill="none" stroke="#ff9f0a" stroke-width="1.8" stroke-linejoin="round"/>`
       + `<path d="${pathA}" fill="none" stroke="#0a84ff" stroke-width="2.2" stroke-linejoin="round"/>`
       + `<line class="cx" y1="${T}" y2="${H - Bm}" stroke="var(--text-3)" opacity="0"/>`;
+    drawIn(svg, "liq");
 
     registerChart(svg, {
       title: "US Net Liquidity vs S&P 500", kind: "line", x: pts.map(x => x.t), dec: 2,

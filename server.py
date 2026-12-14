@@ -2143,6 +2143,7 @@ from instruments import prewarm as instr_prewarm, router as instr_router  # noqa
 from portfolio_ext import list_alerts, portfolio_attribution, router as portfolio_ext_router  # noqa: E402
 from sec_filings import router as sec_filings_router  # noqa: E402
 from crossasset import prewarm as crossasset_prewarm, router as crossasset_router  # noqa: E402
+from global_macro import prewarm as global_prewarm, router as global_router  # noqa: E402
 from chat import router as chat_router  # noqa: E402
 from wealthsimple_sync import router as wealthsimple_router  # noqa: E402
 from polymarket import prewarm as polymarket_prewarm, router as polymarket_router  # noqa: E402
@@ -2168,6 +2169,7 @@ app.include_router(instr_router)
 app.include_router(portfolio_ext_router)
 app.include_router(sec_filings_router)
 app.include_router(crossasset_router)
+app.include_router(global_router)
 app.include_router(chat_router)
 app.include_router(wealthsimple_router)
 app.include_router(polymarket_router)
@@ -2211,6 +2213,7 @@ def _warm_all(force: bool = False) -> bool:
     warm("earnings-hub", 3 * 3600, earnings_hub_build)  # Equities > Earnings: ~10 s to build, so in the background
     screener_prewarm()
     crossasset_prewarm()
+    global_prewarm()
     instr_prewarm()
     newsfeed_prewarm()
     polymarket_prewarm()

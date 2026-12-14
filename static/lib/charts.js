@@ -2,6 +2,22 @@ import {CHARTS, registerChart, runExport} from "/lib/export.js";
 import {$, compact, esc, getJSON, num} from "/lib/format.js";
 import {REDUCED, initSegs} from "/lib/motion.js";
 
+
+// ---------- evilcharts-style SVG pieces (ported from evilcharts' Recharts kit to plain SVG)
+// dotted backdrop, a dotted area fill that fades out downwards, a gradient bar fill
+export function evilDefs(id, color) {
+  return `<pattern id="bg${id}" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="var(--text-3)" opacity=".22"/></pattern>
+    <pattern id="dt${id}" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r=".9" fill="${color}"/></pattern>
+    <linearGradient id="fd${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <mask id="mk${id}" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#fd${id})"/></mask>
+    <linearGradient id="g${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".16"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient>
+    <linearGradient id="bf${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".9"/><stop offset="1" stop-color="${color}" stop-opacity=".35"/></linearGradient>`;
+}
+// area = soft gradient wash + dotted texture on top, both fading towards the baseline
+const evilArea = (id, d, cls) => `<g class="${cls}"><path d="${d}" fill="url(#g${id})"/><path d="${d}" fill="url(#dt${id})" mask="url(#mk${id})"/></g>`;
+// ringed dot: card-coloured core with a coloured ring (evilcharts "border" dot)
+const evilDot = (cls, cx, cy, col, r = 4) => `<circle class="${cls}" cx="${cx}" cy="${cy}" r="${r}" fill="var(--card-solid)" stroke="${col}" stroke-width="2"/>`;
+
 // ---------- line chart with optional indicator lines and volume
 // opts: height, baseline, baselineLabel, lines [{values, color, dash, animate}], volume, intraday, decimals,
 //       color (fixed hex instead of green/red), animate (draw the line in), live (pulse the last point)
@@ -26,7 +42,14 @@ export function drawChart(svg, tip, points, opts = {}) {
   const ts = points.map(p => Date.parse(p.t));
   let tEnd = null;
   if (opts.oneDay && points.length > 1 && ts.every(Number.isFinite)) {
-    const se = opts.sessionEnd, pe = opts.postEnd;
+    let se = opts.sessionEnd, pe = opts.postEnd;
+    // after the close (overnight, weekends) Yahoo reports the NEXT session's times; step them back by whole days to
+    // the session the bars are from, or a closed day would be squeezed into the left of a 24 h axis
+    if (se > ts[0]) {
+      const k = Math.floor((se - ts[0]) / (24 * 3600e3));
+      se -= k * 24 * 3600e3;
+      if (pe) pe -= k * 24 * 3600e3;
+    }
     // with extended hours (points flagged x), the day runs on to the end of after hours once there are bars past the close
     if (pe > ts[0] && pe - ts[0] <= 24 * 3600e3 && se && ts[ts.length - 1] >= se) tEnd = Math.max(pe, ts[ts.length - 1]);
     else if (se > ts[0] && se - ts[0] <= 24 * 3600e3) tEnd = Math.max(se, ts[ts.length - 1]);
@@ -75,16 +98,16 @@ export function drawChart(svg, tip, points, opts = {}) {
       i = j + 1;
     }
   }
-  const axis = ticks.map(v => `<line x1="0" x2="${PW}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--text-3)" opacity=".14"/>`
+  const axis = ticks.map(v => `<line x1="0" x2="${PW}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--text-3)" opacity=".22" stroke-dasharray="3 3"/>`
     + `<text x="${W - 2}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--text-3)" style="font-variant-numeric:tabular-nums">${tickLabel(v)}</text>`).join("");
-  svg.innerHTML = `<defs><linearGradient id="g${svg.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hex}" stop-opacity=".25"/><stop offset="1" stop-color="${hex}" stop-opacity="0"/></linearGradient></defs>
+  svg.innerHTML = `<defs>${evilDefs(svg.id, hex)}</defs><rect width="${PW}" height="${bottom}" fill="url(#bg${svg.id})"/>
     ${ext}${axis}${vol}<line x1="0" x2="${PW}" y1="${Y(base)}" y2="${Y(base)}" stroke="var(--text-3)" stroke-dasharray="3 5"/>
-    <path class="${anim ? "area-in" : ""}" d="${d} L${lx} ${bottom} L0 ${bottom}Z" fill="url(#g${svg.id})"/>${lines}
-    <path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" ${anim ? 'pathLength="1" class="ln-draw"' : ""}/>
+    ${evilArea(svg.id, `${d} L${lx} ${bottom} L0 ${bottom}Z`, anim ? "area-in" : "")}${lines}
+    <path d="${d}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" ${anim ? 'pathLength="1" class="ln-draw"' : ""}/>
     ${opts.baselineLabel ? `<text x="${PW - 4}" y="${Y(base) - 6}" text-anchor="end" font-size="11" fill="var(--text-2)" stroke="var(--card-solid)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${esc(opts.baselineLabel)}</text>` : ""}
     ${opts.live ? `<circle class="end-pulse" cx="${lx}" cy="${ly}" r="4" fill="${col}"/>` : ""}
-    <circle class="end-dot ${anim ? "dot-late" : ""}" cx="${lx}" cy="${ly}" r="3.5" fill="${col}"/>
-    <line class="cx" y1="0" y2="${H}" stroke="var(--text-3)" opacity="0"/><circle class="cd" r="4" fill="${col}" stroke="var(--card-solid)" stroke-width="2" opacity="0"/>`;
+    ${evilDot(`end-dot ${anim ? "dot-late" : ""}`, lx, ly, col, 3.5)}
+    <line class="cx" y1="0" y2="${H}" stroke="var(--text-3)" stroke-dasharray="3 3" opacity="0"/><circle class="cd" r="4.5" fill="var(--card-solid)" stroke="${col}" stroke-width="2" opacity="0"/>`;
   const intraday = opts.intraday;
   svg.onmousemove = e => {
     const r = svg.getBoundingClientRect();
@@ -142,7 +165,7 @@ export function seriesChart(svg, tip, pts, opts = {}) {
       : gap < 60 ? d.toLocaleDateString("en-CA", {month: "short", year: "numeric"})
       : `Q${Math.floor(d.getMonth() / 3) + 1} ${d.getFullYear()}`; };
   const years = (ts[n - 1] - ts[0]) / 365.25 / 864e5;
-  const grid = axisTicks(lo, hi, 5).map(t => `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/>
+  const grid = axisTicks(lo, hi, 5).map(t => `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--text-3)" opacity=".22" stroke-dasharray="3 3"/>
     <text x="${L - 8}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="var(--text-3)">${esc(fmt(t))}</text>`).join("");
   let lastX = -1e9;
   const xl = pts.map((p, i) => {
@@ -159,17 +182,20 @@ export function seriesChart(svg, tip, pts, opts = {}) {
     const bw = Math.max(band * 0.72, 1), y0 = Y(Math.max(lo, 0));
     marks = `<g class="${anim ? "vol-in" : ""}">` + pts.map((p, i) => {
       const y = Y(p.v), col = neg ? (p.v >= 0 ? "var(--up)" : "var(--down)") : "var(--accent)";
-      return `<rect x="${(X(i) - bw / 2).toFixed(1)}" y="${Math.min(y, y0).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(Math.abs(y0 - y), 0.8).toFixed(1)}" rx="${Math.min(2, bw / 3)}" fill="${col}" opacity="${i === n - 1 ? 1 : 0.72}"/>`;
+      const fill = neg ? col : `url(#bf${svg.id})`, top = Math.min(y, y0), h = Math.max(Math.abs(y0 - y), 0.8), x = X(i) - bw / 2;
+      // evilcharts bar: soft gradient body with a solid cap on the value end
+      return `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3, bw / 3)}" fill="${fill}" opacity="${i === n - 1 ? 1 : neg ? 0.6 : 0.8}"/>`
+        + (bw > 3 ? `<rect x="${x.toFixed(1)}" y="${(p.v >= 0 ? top : top + h - 1.5).toFixed(1)}" width="${bw.toFixed(1)}" height="1.5" rx=".75" fill="${col}"/>` : "");
     }).join("") + "</g>";
   } else {
     const d = pts.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(" ");
-    marks = `<defs><linearGradient id="g${svg.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a84ff" stop-opacity=".22"/><stop offset="1" stop-color="#0a84ff" stop-opacity="0"/></linearGradient></defs>
-      <path class="${anim ? "area-in" : ""}" d="${d} L${X(n - 1)} ${H - B} L${X(0)} ${H - B}Z" fill="url(#g${svg.id})"/>
-      <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" ${anim ? 'pathLength="1" class="ln-draw"' : ""}/>
-      <circle class="end-dot ${anim ? "dot-late" : ""}" cx="${X(n - 1)}" cy="${Y(vals[n - 1])}" r="3.5" fill="var(--accent)"/>`;
+    marks = evilArea(svg.id, `${d} L${X(n - 1)} ${H - B} L${X(0)} ${H - B}Z`, anim ? "area-in" : "")
+      + `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" ${anim ? 'pathLength="1" class="ln-draw"' : ""}/>`
+      + evilDot(`end-dot ${anim ? "dot-late" : ""}`, X(n - 1), Y(vals[n - 1]), "var(--accent)", 3.5);
   }
   const zero = lo < 0 && hi > 0 ? `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--text-3)"/>` : "";
-  svg.innerHTML = grid + zero + xl + marks + `<line class="cx" y1="${T}" y2="${H - B}" stroke="var(--text-3)" opacity="0"/>`;
+  svg.innerHTML = `<defs>${evilDefs(svg.id, "#0a84ff")}</defs><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="url(#bg${svg.id})"/>`
+    + grid + zero + xl + marks + `<line class="cx" y1="${T}" y2="${H - B}" stroke="var(--text-3)" stroke-dasharray="3 3" opacity="0"/>`;
   svg.onmousemove = e => {
     const r = svg.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * W;
     const i = Math.max(0, Math.min(n - 1, bar ? Math.floor((mx - L) / band) : Math.round((mx - L) / iw * (n - 1))));

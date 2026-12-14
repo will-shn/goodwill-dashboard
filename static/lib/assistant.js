@@ -1,6 +1,8 @@
 import {ALERTS} from "/lib/alerts.js";
 import {$, READ_ONLY, esc, getJSON} from "/lib/format.js";
 import {REDUCED} from "/lib/motion.js";
+import {orbStateFor} from "/lib/orb.js";
+
 
 // ---------- Embedded AI Assistant slide-over drawer (Ctrl+J / header sparkle button)
 export function initChat() {
@@ -12,7 +14,7 @@ export function initChat() {
   btn.className = "icon-btn";
   btn.id = "chatBtn";
   btn.title = "AI Market Assistant (Ctrl+J)";
-  btn.innerHTML = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v4M21 5h-4"/></svg>`;
+  btn.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
   themeBtn.before(btn);
 
   const drawer = document.createElement("aside");
@@ -121,14 +123,14 @@ export function initChat() {
       let toolsHtml = "";
       if (m.tools?.length) {
         const running = m.tools.some(t => t.status === "running");
-        const pills = m.tools.map(t => `<span class="chat-tool ${t.status === "running" ? "run" : "done"}">${t.status === "running" ? "<i></i>" : "✓ "}${esc(t.label)}</span>`).join("");
+        const pills = m.tools.map(t => `<span class="chat-tool ${t.status === "running" ? "run" : "done"}">${t.status === "running" ? `<thinking-orb state="${orbStateFor(t.label)}" size="20"></thinking-orb>` : "✓ "}${esc(t.label)}</span>`).join("");
         if (!running && m.content && m.tools.length > 2) {
           toolsHtml = `<details class="chat-tools-d"><summary>✓ Used ${m.tools.length} live data tools</summary><div class="chat-tools">${pills}</div></details>`;
         } else {
           toolsHtml = `<div class="chat-tools">${pills}</div>`;
         }
       }
-      const body = m.typing && !m.content ? `<span class="chat-dots"><i></i><i></i><i></i></span>` : renderMd(m.content);
+      const body = m.typing && !m.content ? `<span class="chat-thinking"><thinking-orb state="${m.tools?.some(t => t.status === "running") ? "searching" : "working"}" size="20"></thinking-orb>${m.tools?.some(t => t.status === "running") ? "Looking it up…" : "Thinking…"}</span>` : renderMd(m.content);
       const clsPop = popLast && i >= STATE.msgs.length - 2 ? " pop" : "";
       return `<div class="chat-m ${m.role === "user" ? "u" : "a"}${clsPop}">${toolsHtml}${body}</div>`;
     }).join("");
