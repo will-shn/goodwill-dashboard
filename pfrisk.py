@@ -68,6 +68,48 @@ def risk_contrib(rets: pd.DataFrame, weights: pd.Series) -> dict:
             "effBets": _f(1 / float((pos ** 2).sum()), 1) if len(pos) else None}
 
 
+def drawdown(value: pd.Series) -> dict:
+    """Max drawdown, current drawdown, peak/trough dates, and underwater curve (%) from portfolio value series."""
+    if len(value) < 2:
+        return {"max": None, "current": None, "peakDate": None, "troughDate": None, "points": []}
+    roll_max = value.cummax()
+    dd = (value / roll_max - 1.0) * 100.0
+    trough_idx = dd.idxmin()
+    peak_idx = value.loc[:trough_idx].idxmax()
+    step = max(1, len(dd) // 150)
+    pts = dd.iloc[::step]
+    if len(dd) and pts.index[-1] != dd.index[-1]:
+        pts = pd.concat([pts, dd.iloc[-1:]])
+    return {
+        "max": _f(dd.min(), 2),
+        "current": _f(dd.iloc[-1], 2),
+        "peakDate": peak_idx.date().isoformat() if hasattr(peak_idx, "date") else str(peak_idx),
+        "troughDate": trough_idx.date().isoformat() if hasattr(trough_idx, "date") else str(trough_idx),
+        "points": [{"t": t.date().isoformat(), "c": round(float(v), 2)} for t, v in pts.items() if math.isfinite(v)],
+    }
+
+
+def var_metrics(rp: pd.Series, port_value: float) -> dict:
+    """1-day Historical VaR (95%/99%), CVaR (Expected Shortfall), and Parametric 95% VaR."""
+    if len(rp) < 10:
+        return {"var95Pct": None, "var99Pct": None, "cvar95Pct": None, "var95Cad": None, "var99Cad": None, "cvar95Cad": None, "paramVar95Pct": None}
+    q95 = float(np.percentile(rp, 5))
+    q99 = float(np.percentile(rp, 1))
+    tail95 = rp[rp <= q95]
+    cvar95 = float(tail95.mean()) if len(tail95) else q95
+    mu, sd = float(rp.mean()), float(rp.std())
+    param95 = mu - 1.6448536 * sd
+    return {
+        "var95Pct": _f(q95 * 100, 2),
+        "var99Pct": _f(q99 * 100, 2),
+        "cvar95Pct": _f(cvar95 * 100, 2),
+        "var95Cad": _f(q95 * port_value, 0),
+        "var99Cad": _f(q99 * port_value, 0),
+        "cvar95Cad": _f(cvar95 * port_value, 0),
+        "paramVar95Pct": _f(param95 * 100, 2),
+    }
+
+
 def rolling_beta(rp: pd.Series, rb: pd.Series, window: int = ROLL) -> list[dict]:
     cov = rp.rolling(window).cov(rb)
     beta = (cov / rb.rolling(window).var()).dropna()
@@ -130,11 +172,15 @@ def portfolio_risk(range: str = "1Y", account: str = "All"):
     corr = rets[top].corr().round(2)
     pf = ratios(rp, rf)
     pf["return"] = _f((value.iloc[-1] / value.iloc[0] - 1) * 100, 2)
+    dd = drawdown(value)
+    vm = var_metrics(rp, float(value.iloc[-1]))
     return {
         "range": range, "account": account, "days": int(len(rp)), "from": w.index[0].date().isoformat(),
         "since": since.date().isoformat() if since is not None else None,
         "rf": {"rate": _f(rf * 100, 2), "label": rf_label},
-        "portfolio": {**pf, "vol": rc["vol"], "divRatio": rc["divRatio"], "effBets": rc["effBets"], "holdings": len(rc["rows"])},
+        "portfolio": {**pf, "vol": rc["vol"], "divRatio": rc["divRatio"], "effBets": rc["effBets"], "holdings": len(rc["rows"]),
+                      "maxDrawdown": dd["max"], "currentDrawdown": dd["current"], **vm},
+        "drawdown": dd,
         "capture": {b: {"name": n, **capture(rp, bench[b])} for b, n in BENCH.items()},
         "rollingBeta": {"window": ROLL, "bench": "^GSPC", "points": rolling_beta(rp, bench["^GSPC"])},
         "contrib": rc["rows"],

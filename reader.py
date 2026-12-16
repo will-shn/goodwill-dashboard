@@ -10,13 +10,15 @@ from __future__ import annotations
 
 import hashlib
 import io
+import ipaddress
 import os
 import re
+import socket
 import threading
 import time
 from datetime import date, timedelta
 from difflib import SequenceMatcher
-from urllib.parse import parse_qs, quote_plus, urlsplit
+from urllib.parse import parse_qs, quote_plus, urljoin, urlsplit
 
 import requests
 from fastapi import APIRouter, HTTPException, Request
@@ -99,10 +101,52 @@ def candidates(title: str, source: str) -> list[dict]:
     return out[:5]
 
 
-def extract(url: str) -> dict | None:
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")
+
+
+def _is_safe_public_url(url: str) -> bool:
+    """Reject non-HTTP(S) schemes and any hostname resolving to loopback, private, link-local, or CGNAT/Tailscale IPs."""
     try:
-        r = requests.get(url, headers=UA, timeout=15)
-    except requests.RequestException:
+        p = urlsplit(url)
+    except ValueError:
+        return False
+    if p.scheme not in ("http", "https") or not p.hostname:
+        return False
+    host = p.hostname.strip().lower()
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local") or host.endswith(".internal"):
+        return False
+    try:
+        infos = socket.getaddrinfo(host, p.port or (443 if p.scheme == "https" else 80), type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    if not infos:
+        return False
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except ValueError:
+            return False
+        if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
+                or ip.is_reserved or ip.is_unspecified or (ip.version == 4 and ip in _CGNAT)):
+            return False
+    return True
+
+
+def extract(url: str) -> dict | None:
+    cur = url
+    r = None
+    for _ in range(4):
+        if not _is_safe_public_url(cur):
+            return {"status": 403, "words": 0}
+        try:
+            r = requests.get(cur, headers=UA, timeout=15, allow_redirects=False)
+        except requests.RequestException:
+            return None
+        if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("Location"):
+            cur = urljoin(cur, r.headers["Location"])
+            continue
+        break
+    if r is None:
         return None
     if r.status_code >= 400 or "html" not in r.headers.get("Content-Type", "html"):
         return {"status": r.status_code, "words": 0}
@@ -169,7 +213,8 @@ class OpenBody(BaseModel):
 def open_in_browser(body: OpenBody, request: Request):
     """Open a link in your default browser (your normal Edge profile, not the Markets window's own profile).
     Only from this computer, and only web addresses."""
-    if (request.client.host if request.client else "") not in ("127.0.0.1", "::1"):
+    import server
+    if not server.is_local(request):
         raise HTTPException(403, "Only from this computer")
     if not re.match(r"^https?://[^\s\"'<>]+$", body.url):
         raise HTTPException(400, "Not a web address")

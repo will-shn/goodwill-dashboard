@@ -291,9 +291,17 @@ def export(req: ExportRequest):
         raise HTTPException(400, "format must be xlsx or pptx")
     if not req.charts:
         raise HTTPException(400, "No charts on this page to export.")
+    if len(req.charts) > 20:
+        raise HTTPException(413, "Too many charts to export (max 20).")
+    total_points = 0
     for c in req.charts:
         if len(c.x) > 20000:
             raise HTTPException(413, "A chart has too many points to export.")
+        if len(c.series) > 20:
+            raise HTTPException(413, "Too many series in a chart (max 20).")
+        total_points += len(c.x) * max(len(c.series), 1)
+    if total_points > 100000:
+        raise HTTPException(413, "Export payload exceeds maximum total data points.")
     body = _xlsx(req) if req.format == "xlsx" else _pptx(req)
     page = re.sub(r"[^\w &-]", "", req.page).strip() or "Markets"
     name = f"Markets - {page} - {date.today().isoformat()}.{req.format}"

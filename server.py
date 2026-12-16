@@ -19,6 +19,7 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote_plus, urlsplit
@@ -41,7 +42,13 @@ FRED_KEY = os.getenv("FRED_API_KEY", "").strip()
 
 from fastapi.middleware.gzip import GZipMiddleware
 
-app = FastAPI(title="Markets dashboard")
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    _start_warming()
+    yield
+
+
+app = FastAPI(title="Markets dashboard", lifespan=_lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # ---------------------------------------------------------------- sharing: visitors are read-only
@@ -152,7 +159,10 @@ GOLD_PROXY = "GC=F"  # gold futures in USD/oz, converted to CAD for the GOLD hol
 
 
 def load_holdings() -> list[dict]:
-    return json.loads((ROOT / "holdings.json").read_text())["holdings"]
+    path = ROOT / "holdings.json"
+    if not path.is_file():
+        path = ROOT / "holdings.demo.json"
+    return json.loads(path.read_text(encoding="utf-8"))["holdings"]
 
 
 def _quote(symbol: str) -> dict:
@@ -2594,10 +2604,7 @@ def _tidy_loop():
 TIDY: dict = {}
 
 
-@app.on_event("startup")
 def _start_warming():
-    import os
-    import threading
     threading.Timer(30, lambda: threading.Thread(target=_tidy_loop, daemon=True, name="cache-tidy").start()).start()
     if os.environ.get("GOODWILL_NO_PREWARM") == "1":  # a second dev copy (tests/dev_server.py) leaves warming to the app
         return

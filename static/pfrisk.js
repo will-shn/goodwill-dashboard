@@ -43,6 +43,8 @@ function render(d) {
   $("rlTiles").innerHTML = [
     tile("Sharpe ratio", f2(p.sharpe), `Excess return ${pc(p.excessReturn)} a year over ${esc(d.rf.label.split(" (")[0])} ${pc(d.rf.rate, 2)}`, p.sharpe >= 1 ? "up" : p.sharpe < 0 ? "down" : ""),
     tile("Sortino ratio", f2(p.sortino), "Like Sharpe, counting only downside swings", p.sortino >= 1 ? "up" : p.sortino < 0 ? "down" : ""),
+    tile("Max drawdown", pc(p.maxDrawdown, 2), `Current ${pc(p.currentDrawdown, 2)} · Peak ${esc(d.drawdown?.peakDate || "—")}`, p.maxDrawdown != null && p.maxDrawdown < -10 ? "down" : ""),
+    tile("1D 95% VaR", pc(p.var95Pct, 2), `Expected shortfall (CVaR): ${pc(p.cvar95Pct, 2)} · 99% VaR: ${pc(p.var99Pct, 2)}`, "down"),
     tile("Capture vs S&P 500", `${pc(spx.up, 0)} / ${pc(spx.down, 0)}`, `Up days / down days (${spx.upDays} / ${spx.downDays})`, capTone(spx)),
     tile("Capture vs S&P/TSX", `${pc(tsx.up, 0)} / ${pc(tsx.down, 0)}`, `Up days / down days (${tsx.upDays} / ${tsx.downDays})`, capTone(tsx)),
     tile("Diversification ratio", f2(p.divRatio), `Behaves like ${num(p.effBets, 1)} independent bet${p.effBets >= 1.05 ? "s" : ""} across ${p.holdings} holdings`),
@@ -56,6 +58,13 @@ function render(d) {
       name: "Beta", title: "Rolling 3-month beta to the S&P 500", decimals: 2});
   } else {
     $("rlBeta").innerHTML = "";
+  }
+  const ddPts = d.drawdown?.points || [];
+  if (ddPts.length > 2 && $("rlDd")) {
+    drawChart($("rlDd"), $("rlDdTip"), ddPts, {height: 150, baseline: 0, baselineLabel: "0% (high-water mark)", color: "#e5484d",
+      name: "Drawdown", title: "Underwater drawdown (%)", decimals: 2, unit: "%"});
+  } else if ($("rlDd")) {
+    $("rlDd").innerHTML = "";
   }
   const span = d.since ? `since purchase (${d.since})` : `from ${d.from}`;
   $("rlSub").textContent = `Where your portfolio's risk comes from · ${d.days} trading days ${span}`;
