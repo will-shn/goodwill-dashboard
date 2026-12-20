@@ -28,3 +28,6 @@ fedpath_history.json
 # tool working folders
 .superpowers/
 .claude/settings.local.json
+
+trade_blotter.json
+saved_ideas.json

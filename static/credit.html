@@ -1,0 +1,67 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credit &amp; Spreads · GoodWill</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="credit">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">GoodWill</a>
+  <nav class="nav"></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search CUSIPs, yields, bond ETFs, series" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero">
+    <div class="muted" id="crMeta">Loading ICE BofA credit spreads…</div>
+    <h1>Credit &amp; Spreads</h1>
+    <p class="m-lede">Investment-grade and high-yield option-adjusted spreads (OAS), rating tier compression, ETF rate-vs-spread attribution, and financial conditions.</p>
+  </section>
+
+  <section class="tw-kpis" id="crKpis"></section>
+
+  <div class="tw-grid2" style="margin-bottom:20px">
+    <section class="card">
+      <div class="card-h">
+        <div><h2>Credit OAS history (bp)</h2><div class="muted">ICE BofA US IG, BBB, HY &amp; CCC option-adjusted spreads</div></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div class="seg" id="crSeries"><button class="on" data-s="ig_hy">IG vs HY</button><button data-s="all">IG / BBB / HY / CCC</button></div>
+          <div class="seg" id="crRange"><button data-r="1Y">1Y</button><button class="on" data-r="2Y">2Y</button><button data-r="5Y">5Y</button></div>
+        </div>
+      </div>
+      <div class="chart-wrap"><svg class="chart" id="crSvg"></svg><div class="tip" id="crTip"></div></div>
+      <div class="lg" id="crLegend"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><div><h2>Financial conditions &amp; bank lending</h2><div class="muted">Chicago Fed NFCI &amp; St. Louis Fed FSI (0 = historical average)</div></div></div>
+      <div class="chart-wrap"><svg class="chart" id="condSvg"></svg><div class="tip" id="condTip"></div></div>
+      <div class="lg"><span><i style="background:var(--accent)"></i>Chicago Fed NFCI</span><span><i style="background:#ff9f0a"></i>St. Louis FSI</span></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-bottom:20px">
+    <div class="card-h"><div><h2>Rating tier OAS scorecard</h2><div class="muted">5-year range, percentile, and z-score (bps)</div></div></div>
+    <div class="f-scroll" tabindex="0" role="region" aria-label="Rating tier OAS scorecard"><table class="fin bt" id="crTierTable"></table></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><div><h2>Credit ETF rate vs. spread attribution</h2><div class="muted">Total return split into duration-matched Treasury return and excess credit spread return (%)</div></div></div>
+    <div class="f-scroll" tabindex="0" role="region" aria-label="Credit ETF attribution"><table class="fin bt" id="crEtfTable"></table></div>
+  </section>
+</main>
+<script type="module" src="/credit.js"></script>
+</body>
+</html>

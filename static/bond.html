@@ -1,20 +1,20 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Treasury</title>
+<title>Bond Quote · GoodWill</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-page="bond">
 <header class="top"><div class="wrap">
-  <a class="brand" href="/">Markets</a>
-  <nav class="nav"><a href="/">Home</a><a href="/portfolio.html">Portfolio</a><a href="/equities.html">Equities</a><a href="/screener.html" data-also="/bond.html">Screener</a><a href="/options.html">Options</a><a href="/rates.html" data-also="/curves.html /macro.html">Fixed income</a><a href="/cc.html">FX &amp; Commodities</a><a href="/crossasset.html">Cross-Asset</a><a href="/news.html">News</a><a href="/workspace.html">Workspace</a></nav>
+  <a class="brand" href="/">GoodWill</a>
+  <nav class="nav"></nav>
   <div class="search-wrap">
     <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <input class="search" id="search" placeholder="Search stocks, ETFs, indices" autocomplete="off" spellcheck="false">
+    <input class="search" id="search" placeholder="Search CUSIPs, yields, bond ETFs, series" autocomplete="off" spellcheck="false">
     <kbd>/</kbd>
     <div class="search-results" id="searchResults" hidden></div>
   </div>
@@ -24,35 +24,51 @@
 </div></header>
 
 <main class="wrap">
-  <a class="back" href="/screener.html#treasuries" id="backLink">‹ Back</a>
+  <a class="back" href="/bonds.html" id="backLink">‹ Back to Screener</a>
 
   <section class="q-head">
     <div>
-      <div class="q-sym"><b id="bCusip">—</b><span class="chip" id="bType"></span><span class="muted" id="bTerm"></span></div>
-      <div class="q-title-row"><img class="co-flag" src="/api/flag/us" alt="US" width="38" height="27" decoding="async" onerror="this.remove()"><h1 id="bName">Loading…</h1></div>
-      <div class="price-line"><span class="price big" id="bYield">—</span><span class="pill" id="bChg"></span><span class="q-abs" id="bPx"></span></div>
+      <div class="q-sym"><b id="bSym">—</b><span class="chip" id="bType"></span><span class="pill flat" id="bSpread" hidden></span><span class="muted" id="bTerm" style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap"></span></div>
+      <div class="q-title-row"><span id="bFlag"></span><h1 id="bName">Loading…</h1></div>
+      <div class="price-line"><span class="price big" id="bMainVal">—</span><span class="pill flat" id="bChg"></span><span class="q-abs" id="bSubVal"></span></div>
       <div class="muted" id="bTime"></div>
     </div>
-    <div class="q-ext" id="bSide"></div>
+    <div class="q-ext" id="bSide" style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+      <a class="btn-sm" id="bStructBtn" href="/structurer.html?mode=bond" hidden>Structure trade ›</a>
+    </div>
   </section>
+
   <div class="error card" id="bError" hidden></div>
   <div class="f-note card" id="bNote" hidden></div>
 
-  <div class="q-grid" id="bBody" hidden>
+  <!-- CUSIP Mode -->
+  <div class="q-grid" id="cusipBody" hidden>
     <div class="stack">
+      <section class="card">
+        <div class="card-h">
+          <div><h2>Daily yield history</h2><div class="muted">TreasuryDirect FedInvest EOD</div></div>
+          <div class="seg" id="cHistRanges"><button data-r="1W">1W</button><button class="on" data-r="1M">1M</button><button data-r="3M">3M</button><button data-r="6M">6M</button><button data-r="1Y">1Y</button></div>
+        </div>
+        <div class="chart-wrap"><svg class="chart" id="cHistSvg"></svg><div class="tip" id="cHistTip"></div></div>
+      </section>
+
       <section class="card">
         <div class="card-h"><h2>Where it sits on the curve</h2><span class="muted" id="curveSub"></span></div>
         <svg class="b-svg" id="curveSvg"></svg>
         <div class="b-legend"><span><i class="b-dot this"></i>This security</span><span><i class="b-dot otr"></i>On the run</span><span><i class="b-dot"></i>Other outstanding issues</span></div>
-        <div class="footnote">Yield to maturity against years to maturity (square-root scale) for every priced issue of the same kind. Click a dot to open it.</div>
+        <div class="footnote">Yield to maturity vs years to maturity (square-root scale). Click a dot to open that CUSIP.</div>
       </section>
 
       <section class="card" id="pyCard" hidden>
-        <div class="card-h"><h2>Price and yield</h2><span class="muted">Clean price per $100 face</span></div>
-        <svg class="b-svg" id="pySvg"></svg>
-        <div class="b-legend"><span><i class="b-line"></i>Price at each yield</span><span><i class="b-line dash"></i>Duration estimate</span></div>
+        <div class="card-h"><h2>Interactive rate-shock simulator</h2><span class="muted">Exact cash-flow repricing vs duration estimate</span></div>
+        <div class="tw-slider-row">
+          <label for="shockSlider" style="font-size:13px;font-weight:500">Yield shift</label>
+          <input type="range" id="shockSlider" min="-200" max="200" step="5" value="0">
+          <b id="shockVal" style="min-width:66px;text-align:right">0 bp</b>
+          <button type="button" class="linkbtn" id="shockReset">Reset</button>
+        </div>
+        <div class="kv two" id="shockOut" style="margin-bottom:14px"></div>
         <div class="f-scroll"><table class="fin bt" id="scenTable"></table></div>
-        <div class="footnote">Each row reprices every remaining cash flow at the shifted yield. The gap between the curve and the straight line is convexity.</div>
       </section>
 
       <section class="card" id="cfCard" hidden>
@@ -71,10 +87,9 @@
         <div class="card-h"><h2>Holding calculator</h2></div>
         <label class="b-face">Face amount <span>$</span><input type="number" id="bFace" min="100" step="100" value="10000"></label>
         <div class="kv two" id="bHold"></div>
-        <div class="footnote">Treasuries trade in multiples of $100 face. Cost includes the accrued interest a buyer pays the seller.</div>
       </section>
       <section class="card">
-        <div class="card-h"><h2>Issue</h2></div>
+        <div class="card-h"><h2>Issue details</h2></div>
         <div class="kv two" id="bIssue"></div>
       </section>
       <section class="card">
@@ -87,9 +102,130 @@
   <section class="card" id="aucCard" style="margin-top:20px" hidden>
     <div class="card-h"><h2>Auction history</h2><span class="muted" id="aucSub"></span></div>
     <div class="f-scroll"><table class="fin bt" id="aucTable"></table></div>
-    <div class="footnote">Indirect bidders are mostly foreign central banks and funds bidding through dealers; direct bidders bid for their own account; dealers take what's left. Shares are of competitive awards. Source: TreasuryDirect.</div>
   </section>
-  <div class="footnote" id="bSrc"></div>
+
+  <!-- Corporate & Sovereign ISIN Mode (Stock Quote format + Refinitiv 3-Col Bond Info) -->
+  <div id="isinBody" hidden>
+    <nav class="q-tabs" id="iTabs">
+      <button data-t="overview" class="on">Overview</button>
+      <button data-t="info">Bond Information</button>
+      <button data-t="venues">Venues &amp; Cash Flows</button>
+      <button data-t="shock">Rate-Shock Simulator</button>
+      <span class="q-tabs-r" id="iTabsR"></span>
+    </nav>
+
+    <div id="iPane-overview">
+      <div class="q-grid">
+        <div class="stack">
+          <section class="card">
+            <div class="card-h">
+              <div class="rng-l">
+                <div class="seg" id="iRanges"><button data-r="1M">1M</button><button data-r="3M">3M</button><button data-r="6M">6M</button><button class="on" data-r="1Y">1Y</button><button data-r="3Y">3Y</button><button data-r="5Y">5Y</button><button data-r="MAX">Max</button></div>
+                <span class="pill flat" id="iRangeChg"></span>
+              </div>
+              <div class="seg sm" id="iMetric"><button class="on" data-m="price">Price</button><button data-m="ytm">YTM %</button></div>
+            </div>
+            <div class="chart-wrap"><svg class="chart tall" id="iChart"></svg><div class="tip" id="iTip"></div></div>
+            <div class="footnote" id="iChartNote">Horizon anchor prices &amp; range highs/lows from Börse Frankfurt / Onvista.</div>
+          </section>
+
+          <section class="card" id="iAboutCard" hidden>
+            <div class="card-h"><h2>Obligor &amp; related bonds</h2></div>
+            <div id="iAbout"></div>
+          </section>
+        </div>
+
+        <div class="stack">
+          <section class="card">
+            <div class="card-h"><h2>Performance</h2><span class="muted" id="iVola"></span></div>
+            <div class="perf" id="iPerf"></div>
+          </section>
+          <section class="card">
+            <div class="card-h"><h2>Key analytics</h2></div>
+            <div class="kv two" id="iStats"></div>
+          </section>
+          <section class="card">
+            <div class="card-h"><h2>Holding calculator</h2></div>
+            <label class="b-face">Face amount <span id="iFaceCcy">$</span><input type="number" id="iFace" min="1000" step="1000" value="100000"></label>
+            <div class="kv two" id="iHold"></div>
+          </section>
+        </div>
+      </div>
+
+      <section class="card" style="margin-top:20px">
+        <div class="card-h"><h2>Bond Information</h2><span class="muted" id="iInfoSrc"></span></div>
+        <div class="bi-grid" id="iBondInfo"></div>
+      </section>
+    </div>
+
+    <div id="iPane-info" hidden>
+      <section class="card">
+        <div class="card-h"><h2>Complete Bond Information</h2><span class="muted" id="iInfoFullSrc"></span></div>
+        <div class="bi-grid" id="iBondInfoFull"></div>
+      </section>
+    </div>
+
+    <div id="iPane-venues" hidden>
+      <div class="tw-grid2">
+        <section class="card">
+          <div class="card-h"><h2>Multi-venue quotes</h2><span class="muted">Live / delayed exchange pricing</span></div>
+          <div class="f-scroll"><table class="fin bt" id="iVenues"></table></div>
+        </section>
+        <section class="card">
+          <div class="card-h"><h2>Coupon schedule</h2><span class="muted" id="iCpnSub"></span></div>
+          <div class="f-scroll" style="max-height:420px"><table class="fin bt" id="iCoupons"></table></div>
+        </section>
+      </div>
+    </div>
+
+    <div id="iPane-shock" hidden>
+      <section class="card">
+        <div class="card-h"><h2>Interactive rate-shock simulator</h2><span class="muted">Modified duration + convexity repricing</span></div>
+        <div class="tw-slider-row">
+          <label for="iShockSlider" style="font-size:13px;font-weight:500">Yield shift</label>
+          <input type="range" id="iShockSlider" min="-200" max="200" step="5" value="0">
+          <b id="iShockVal" style="min-width:66px;text-align:right">0 bp</b>
+          <button type="button" class="linkbtn" id="iShockReset">Reset</button>
+        </div>
+        <div class="kv two" id="iShockOut" style="margin-bottom:14px"></div>
+        <div class="f-scroll"><table class="fin bt" id="iScenTable"></table></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ETF / Benchmark Mode -->
+  <div class="q-grid" id="symBody" hidden>
+    <div class="stack">
+      <section class="card">
+        <div class="card-h">
+          <div class="seg" id="sRanges"><button data-r="1D">1D</button><button data-r="5D">5D</button><button class="on" data-r="1M">1M</button><button data-r="6M">6M</button><button data-r="YTD">YTD</button><button data-r="1Y">1Y</button><button data-r="5Y">5Y</button><button data-r="MAX">Max</button></div>
+          <label class="muted" style="font-size:12px">Overlay <select id="sBench" class="toggle" style="margin-left:6px"><option value="">None</option><option value="IEF">IEF (7-10Y UST)</option><option value="TLT">TLT (20Y+ UST)</option><option value="^TNX">US 10Y Yield</option><option value="HYG">HYG (High Yield)</option><option value="LQD">LQD (IG Corp)</option></select></label>
+        </div>
+        <div class="chart-wrap"><svg class="chart tall" id="sChart"></svg><div class="tip" id="sTip"></div></div>
+      </section>
+
+      <section class="card" id="sAttrCard" hidden>
+        <div class="card-h"><div><h2>Rate vs. spread return attribution</h2><div class="muted" id="sAttrSub">Total return split vs duration-matched Treasury ETF</div></div></div>
+        <div class="f-scroll"><table class="fin bt" id="sAttrTable"></table></div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>Latest headlines</h2></div>
+        <div id="sNews"><div class="empty">Loading news…</div></div>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-h"><h2>Key metrics</h2></div>
+        <div class="kv two" id="sStats"></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>Fixed-income benchmarks &amp; peers</h2></div>
+        <div id="sPeers"></div>
+      </section>
+    </div>
+  </div>
 </main>
 <script type="module" src="/bond.js"></script>
 </body>

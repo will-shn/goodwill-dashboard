@@ -24,7 +24,7 @@ export function initSearch() {
         <span class="sr-ex">Enter ↵</span></a><div class="sr-empty">A hyphen between letters is part of a symbol (BTC-USD); put spaces around a minus to subtract (CL=F - GC=F).</div>`;
       return;
     }
-    box.innerHTML = results.length ? results.map((r, i) => `<a class="sr ${i === active ? "act" : ""}" href="${quoteUrl(r.symbol)}">
+    box.innerHTML = results.length ? results.map((r, i) => `<a class="sr ${i === active ? "act" : ""}" href="${r.href ? esc(r.href) : quoteUrl(r.symbol)}">
         <span class="sr-sym">${esc(r.symbol)}</span><span class="sr-name">${esc(r.name)}</span>
         <span class="sr-ex">${r.held ? '<b class="held">Held</b>' : ""}${esc([r.exchange, r.type].filter(Boolean).join(" · "))}</span></a>`).join("")
       : `<div class="sr-empty">${timer ? "Searching…" : "No matches"}</div>`;
@@ -47,7 +47,7 @@ export function initSearch() {
     else if (e.key === "ArrowUp") { active = Math.max(active - 1, 0); render(); e.preventDefault(); }
     else if (e.key === "Enter") {
       if (looksFormula(input.value)) { location.href = quoteUrl(input.value.trim()); return; }
-      const r = results[active]; location.href = quoteUrl(r ? r.symbol : input.value.trim().toUpperCase());
+      const r = results[active]; location.href = r?.href || quoteUrl(r ? r.symbol : input.value.trim().toUpperCase());
     }
     else if (e.key === "Escape") { input.blur(); close(); }
   });
@@ -97,6 +97,24 @@ export const NAV_CONFIG = [
         {label: "Rates & Sovereigns", href: "/rates.html?view=rates"},
         {label: "Euro / UK / Japan", href: "/rates.html?view=intl"},
         {label: "Credit", href: "/rates.html?view=credit"},
+      ]},
+    ],
+  },
+  {
+    label: "Fixed Income", href: "/structurer.html",
+    matchPaths: ["/structurer.html", "/bonds.html", "/bond.html", "/lab.html", "/credit.html", "/auctions.html", "/sovereigns.html", "/country.html"],
+    groups: [
+      {title: "Desk & Structuring", items: [
+        {label: "Trade Structurer & Blotter", href: "/structurer.html"},
+        {label: "Bond & ETF Screener", href: "/bonds.html"},
+        {label: "Bond Lab & Strategies", href: "/lab.html"},
+        {label: "Curve & Carry Lab", href: "/curves.html"},
+      ]},
+      {title: "Credit, Supply & Sovereigns", items: [
+        {label: "Global Sovereigns & EM", href: "/sovereigns.html"},
+        {label: "Credit & Spreads", href: "/credit.html"},
+        {label: "Auctions & Supply", href: "/auctions.html"},
+        {label: "Funding & Plumbing", href: "/rates.html?view=plumbing"},
       ]},
     ],
   },

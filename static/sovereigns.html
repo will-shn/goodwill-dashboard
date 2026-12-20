@@ -1,0 +1,66 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Sovereigns &amp; EM · GoodWill</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="sovereigns">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">GoodWill</a>
+  <nav class="nav"></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search CUSIPs, yields, bond ETFs, series" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero">
+    <div class="muted" id="svMeta">Loading sovereign yields, IMF WEO &amp; BIS REER…</div>
+    <h1>Global Sovereigns &amp; EM</h1>
+    <p class="m-lede">Developed &amp; emerging-market 10Y yields, FX-hedged yield pickup, peripheral Euro spreads, fiscal scorecards, and EM hard vs local debt.</p>
+    <div class="chips small ct-switcher" id="svCountryBar" style="margin-top:12px"></div>
+  </section>
+
+  <section class="tw-kpis" id="svSpreads"></section>
+
+  <section class="card" style="margin-bottom:20px">
+    <div class="card-h">
+      <div><h2>Global sovereigns, FX-hedged pickup &amp; fiscal scorecard</h2><div class="muted">FX-hedged yield ≈ Foreign 10Y + (Base Policy − Foreign Policy)</div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <div class="chips small" id="svGrp" style="margin:0"><button class="on" data-g="all">All</button><button data-g="DM">Developed</button><button data-g="EM">Emerging</button></div>
+        <div class="seg" id="svBase"><button class="on" data-b="USD">USD Base</button><button data-b="CAD">CAD Base</button></div>
+      </div>
+    </div>
+    <div class="f-scroll" tabindex="0" role="region" aria-label="Global sovereign scorecard">
+      <table class="fin bt" id="svTable"></table>
+    </div>
+  </section>
+
+  <div class="tw-grid2">
+    <section class="card">
+      <div class="card-h"><div><h2>EM debt: hard currency vs local currency</h2><div class="muted">1-year normalized total return (%)</div></div></div>
+      <div class="chart-wrap"><svg class="chart" id="emSvg"></svg><div class="tip" id="emTip"></div></div>
+      <div class="lg"><span><i style="background:var(--accent)"></i>EMB (Hard USD)</span><span><i style="background:var(--up)"></i>EMLC (Local CCY)</span><span><i style="background:#ff9f0a"></i>CEMB (EM Corp)</span></div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><div><h2>Emerging market debt ETFs</h2><div class="muted">Click any row to open Bond Quote</div></div></div>
+      <div class="f-scroll" tabindex="0" role="region" aria-label="EM debt ETFs">
+        <table class="fin bt" id="emTable"></table>
+      </div>
+    </section>
+  </div>
+</main>
+<script type="module" src="/sovereigns.js"></script>
+</body>
+</html>

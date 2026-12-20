@@ -1,0 +1,89 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Country Bonds · GoodWill</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="country">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">GoodWill</a>
+  <nav class="nav"></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search ISINs, CUSIPs, countries, corporates" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <div class="ct-top-row">
+    <a class="back" href="/sovereigns.html">‹ Global Sovereigns &amp; EM</a>
+    <div class="chips small ct-switcher" id="ctSwitch"></div>
+  </div>
+
+  <section class="q-head" style="margin-top:8px">
+    <div>
+      <div class="q-title-row"><span id="ctFlag"></span><h1 id="ctTitle">Loading sovereign bonds…</h1><span class="chip" id="ctCode">—</span></div>
+      <div class="muted" id="ctSub" style="margin-top:4px"></div>
+    </div>
+    <div class="q-ext" id="ctAsOf"></div>
+  </section>
+
+  <div class="error card" id="ctError" hidden></div>
+
+  <!-- 4 BondTerminal-style KPI Cards -->
+  <section class="tw-kpis ct-kpis" id="ctKpis"></section>
+
+  <!-- Two-Column Charts: G-Spread/Yield vs Duration Scatter + Maturity Wall -->
+  <div class="tw-grid2" style="margin-bottom:20px">
+    <section class="card">
+      <div class="card-h">
+        <div>
+          <h2 id="scTitle">G-Spread by Duration</h2>
+          <div class="muted" id="scSub">Bubble size reflects amount outstanding · click a bond to open quote</div>
+        </div>
+        <div class="seg" id="scMode">
+          <button class="on" data-m="spread">G-spread</button>
+          <button data-m="yield">Yield</button>
+        </div>
+      </div>
+      <div class="chart-wrap"><svg class="chart tall" id="scSvg"></svg><div class="tip" id="scTip"></div></div>
+    </section>
+
+    <section class="card">
+      <div class="card-h">
+        <div>
+          <h2>Principal Due by Year</h2>
+          <div class="muted" id="mwSub">Maturity wall · hover a bar for bond breakdown</div>
+        </div>
+        <span class="muted" id="mwUnit" style="font-size:12px"></span>
+      </div>
+      <div class="chart-wrap"><svg class="chart tall" id="mwSvg"></svg><div class="tip" id="mwTip"></div></div>
+    </section>
+  </div>
+
+  <!-- Bonds — Prices & Yields Table -->
+  <section class="card">
+    <div class="card-h">
+      <div>
+        <h2>Bonds — Prices &amp; Yields</h2>
+        <div class="muted" id="tbSub">Click any bond to open its full Quote &amp; Bond Information page</div>
+      </div>
+      <span class="muted" id="tbCount" style="font-size:12px"></span>
+    </div>
+    <div class="f-scroll" tabindex="0" role="region" aria-label="Sovereign bonds table">
+      <table class="fin bt" id="ctTable"></table>
+    </div>
+  </section>
+</main>
+<script type="module" src="/country.js"></script>
+</body>
+</html>

@@ -1193,6 +1193,22 @@ def search(q: str):
 
     def load():
         out, seen = [], set()
+        qu = q.upper()
+        if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", qu):
+            out.append({"symbol": qu, "name": f"Bond Quote · {qu}", "exchange": "ISIN", "type": "Bond", "href": f"/bond.html?isin={qu}"})
+        try:
+            from bond_quotes import CORP_ISSUERS, CORPORATE_ISINS, SOVEREIGN_RATINGS
+            for cc, meta in SOVEREIGN_RATINGS.items():
+                if ql == cc.lower() or ql in meta["name"].lower() or ql in meta["official"].lower():
+                    out.append({"symbol": cc, "name": f"{meta['name']} government bonds", "exchange": f"{meta['sp']} · {meta['ccy']}", "type": "Sovereign", "href": f"/country.html?c={cc}"})
+            for isin, tk in CORPORATE_ISINS:
+                im = CORP_ISSUERS.get(tk, {})
+                if ql == tk.lower() or ql in im.get("name", "").lower() or ql in isin.lower():
+                    out.append({"symbol": isin, "name": f"{im.get('name', tk)} ({tk}) bond", "exchange": f"{im.get('sp', '')} · Corp", "type": "Corp Bond", "href": f"/bond.html?isin={isin}"})
+                    if len([x for x in out if x.get("type") == "Corp Bond"]) >= 3:
+                        break
+        except Exception:
+            pass
         for h in load_holdings():  # your holdings first
             if ql in h["ticker"].lower() or ql in h["name"].lower():
                 if h["ticker"] not in seen:
@@ -2192,6 +2208,16 @@ app.include_router(earnings_hub_router)
 app.include_router(valhist_router)
 app.include_router(pfrisk_router)
 app.include_router(notifications_router)
+_tw_prewarm = []
+for _tw_mod_name in ("plumbing", "auctions", "lab", "credit", "sovereigns", "bond_quotes", "structurer"):
+    try:
+        _tw_mod = __import__(_tw_mod_name)
+        if hasattr(_tw_mod, "router"):
+            app.include_router(_tw_mod.router)
+        if hasattr(_tw_mod, "prewarm"):
+            _tw_prewarm.append(_tw_mod.prewarm)
+    except ImportError:
+        pass
 start_background_checker()
 
 _warm_lock = __import__("threading").Lock()
@@ -2232,6 +2258,11 @@ def _warm_all(force: bool = False) -> bool:
     # 2. Module-level parallel warmers (Fixed Income + Curves + Oil Curve, Options Lab)
     macro_prewarm()
     options_prewarm("SPY")
+    for _pw in _tw_prewarm:
+        try:
+            _pw()
+        except Exception:
+            pass
 
     # 3. Live / memory-cached tab data grabbed simultaneously
     def _safe(fn):
@@ -2523,6 +2554,8 @@ def api_flag(code: str):
     from fastapi.responses import Response
     import cache as _cache
     cc = code.strip().lower()
+    if cc == "uk":
+        cc = "gb"
     if cc not in VALID_FLAGS:
         raise HTTPException(404, "Unknown flag")
     fdir = _cache.DIR / "flags"

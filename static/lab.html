@@ -1,0 +1,100 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bond Lab &amp; Strategies · GoodWill</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="lab">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">GoodWill</a>
+  <nav class="nav"></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search CUSIPs, yields, bond ETFs, series" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero">
+    <div class="muted" id="labMeta">Duration-matched fixed-income strategy lab</div>
+    <h1>Bond Lab &amp; Strategies</h1>
+    <p class="m-lede">Compare duration-matched Bullet, Barbell, and Ladder portfolios across key-rate durations and curve shocks, or model single-bond horizon returns.</p>
+    <nav class="subnav" id="bondsSubnav">
+      <a href="/bonds.html">Bond &amp; ETF Screener</a>
+      <a href="/auctions.html">Auctions &amp; Supply</a>
+      <a class="on" href="/lab.html">Bond Lab &amp; Strategies</a>
+    </nav>
+  </section>
+
+  <div class="seg" id="labTabs" style="margin-bottom:16px">
+    <button class="on" data-t="strat">Strategy Comparator</button>
+    <button data-t="calc">Bond &amp; Horizon Calculator</button>
+  </div>
+
+  <!-- Tab 1: Strategy Comparator -->
+  <div id="pane-strat">
+    <section class="card" style="margin-bottom:20px">
+      <div class="card-h">
+        <div><h2>Target duration &amp; portfolio legs</h2><div class="muted">Live US Treasuries ($1,000,000 notional per strategy)</div></div>
+        <div class="seg" id="durTargets">
+          <button data-d="4">4Y Dur</button><button class="on" data-d="6">6Y Dur</button><button data-d="8">8Y Dur</button><button data-d="10">10Y Dur</button>
+        </div>
+      </div>
+      <div class="f-scroll" tabindex="0" role="region" aria-label="Strategy summary comparison">
+        <table class="fin bt" id="stratSummary"></table>
+      </div>
+      <div id="stratLegs" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:16px"></div>
+    </section>
+
+    <div class="tw-grid2">
+      <section class="card">
+        <div class="card-h"><div><h2>Key-rate duration profile (KRD)</h2><div class="muted">Sensitivity across 2Y, 5Y, 10Y, 20Y, and 30Y curve pillars</div></div></div>
+        <div class="chart-wrap"><svg class="chart" id="krdSvg"></svg><div class="tip" id="krdTip"></div></div>
+        <div class="lg"><span><i style="background:var(--accent)"></i>Bullet</span><span><i style="background:var(--up)"></i>Barbell</span><span><i style="background:#ff9f0a"></i>Ladder</span></div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><div><h2>Scenario shock P&amp;L matrix</h2><div class="muted">Full cash-flow repricing on $1,000,000 notional</div></div></div>
+        <div class="f-scroll" tabindex="0" role="region" aria-label="Scenario shock matrix">
+          <table class="fin bt" id="scenMatrix"></table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Tab 2: Bond & Horizon Calculator -->
+  <div id="pane-calc" hidden>
+    <div class="tw-grid2">
+      <section class="card">
+        <div class="card-h"><div><h2>Bond &amp; horizon inputs</h2><div class="muted">Semiannual street convention</div></div></div>
+        <div class="kv two" style="gap:12px">
+          <label><span>Years to maturity</span><input type="number" id="cYears" value="10" step="0.5" min="0.25" max="50"></label>
+          <label><span>Coupon (%)</span><input type="number" id="cCpn" value="4.25" step="0.125" min="0"></label>
+          <label><span>Entry Yield (%)</span><input type="number" id="cYtm" value="4.35" step="0.05"></label>
+          <label><span>Face Amount ($)</span><input type="number" id="cFace" value="100000" step="1000" min="100"></label>
+          <label><span>Horizon (Months)</span><input type="number" id="cMonths" value="12" step="3" min="1" max="360"></label>
+          <label><span>Reinvestment Rate (%)</span><input type="number" id="cReinv" value="4.0" step="0.1"></label>
+          <label><span>Exit Yield (%)</span><input type="number" id="cExit" value="4.0" step="0.05"></label>
+        </div>
+        <button class="btn" id="cRun" style="margin-top:14px">Calculate</button>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><div><h2>Analytics &amp; horizon total return</h2></div></div>
+        <div class="kv two" id="cOut"></div>
+      </section>
+    </div>
+  </div>
+</main>
+<script type="module" src="/lab.js"></script>
+</body>
+</html>

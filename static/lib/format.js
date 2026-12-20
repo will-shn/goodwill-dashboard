@@ -25,6 +25,9 @@ export function flagCodeFor(sym, name = "") {
     if (/^it/.test(m)) return "it";
     if (/^(uk|gb|boe|sonia)/.test(m)) return "gb";
     if (/^(jp|jgb)/.test(m)) return "jp";
+    if (/^(au|ch|es|pl|za)/.test(m)) return m.slice(0, 2);
+    if (/^(kr|in|br|mx|cn)/.test(m)) return m.slice(0, 2);
+    if (/^(tips|hy_oas|ig_oas|move)/.test(m)) return "us";
     if (/^cn/.test(m)) return "cn";
     if (/^au/.test(m)) return "au";
     if (/^kr/.test(m)) return "kr";
@@ -41,7 +44,8 @@ export function ccyFlagImg(ccy, size = 16) {
 }
 export function flagImg(cc, size = 24) {
   if (!cc) return "";
-  return `<img class="co-flag" src="/api/flag/${encodeURIComponent(cc)}" alt="${esc(cc.toUpperCase())}" width="${size}" height="${Math.round(size * 0.72)}" loading="lazy" decoding="async" onerror="this.remove()">`;
+  const norm = String(cc).trim().toLowerCase() === "uk" ? "gb" : String(cc).trim().toLowerCase();
+  return `<img class="co-flag" src="/api/flag/${encodeURIComponent(norm)}" alt="${esc(norm.toUpperCase())}" width="${size}" height="${Math.round(size * 0.72)}" loading="lazy" decoding="async" onerror="this.remove()">`;
 }
 export function logoImg(sym, size = 24, extraCls = "") {
   const s = String(sym || "").trim().toUpperCase();
@@ -116,7 +120,14 @@ export function ago(iso) {
 }
 export const RANGE_LABEL = {"1D": "today", "5D": "5 days", "1M": "1 month", "6M": "6 months", "YTD": "YTD",
                      "1Y": "1 year", "5Y": "5 years", "MAX": "all time"};
-export const quoteUrl = s => "/quote.html?s=" + encodeURIComponent(s);
+export const isCusip = s => /^[0-9]{3}[0-9A-Z]{5}[0-9]$/.test(String(s || "").trim().toUpperCase());
+export const isIsin = s => /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(String(s || "").trim().toUpperCase());
+export const quoteUrl = s => {
+  const sym = String(s || "").trim();
+  if (isIsin(sym)) return "/bond.html?isin=" + encodeURIComponent(sym.toUpperCase());
+  if (isCusip(sym)) return "/bond.html?cusip=" + encodeURIComponent(sym.toUpperCase());
+  return "/quote.html?s=" + encodeURIComponent(sym);
+};
 
 // ---------- hide values (your own dollar amounts and quantities; % returns stay visible)
 export const MASK = "••••";

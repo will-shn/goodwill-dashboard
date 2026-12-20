@@ -339,6 +339,19 @@ add(S, "us5", "US 5Y Treasury", ("fred", "DGS5"))
 add(S, "us10", "US 10Y Treasury", ("fred", "DGS10"))
 add(S, "us30", "US 30Y Treasury", ("fred", "DGS30"))
 add(S, "us_2s10s", "US 2s10s", ("fred", "T10Y2Y"), unit="bp", scale=100, dec=0, sub="slope (PC2 proxy)")
+add("hidden", "us2y", "US 2Y Treasury", ("fred", "DGS2"))
+add("hidden", "us5y", "US 5Y Treasury", ("fred", "DGS5"))
+add("hidden", "us10y", "US 10Y Treasury", ("fred", "DGS10"))
+add("hidden", "us30y", "US 30Y Treasury", ("fred", "DGS30"))
+add("hidden", "tips5y", "US 5Y real yield (TIPS)", ("fred", "DFII5"))
+add("hidden", "tips10y", "US 10Y real yield (TIPS)", ("fred", "DFII10"))
+add("hidden", "tips30y", "US 30Y real yield (TIPS)", ("fred", "DFII30"))
+add("hidden", "be5", "US 5Y breakeven", ("fred", "T5YIE"))
+add("hidden", "de10y", "Euro AAA 10Y (Bund)", ("ecb", "SR_10Y"))
+add("hidden", "uk10y", "UK 10Y gilt", ("boe", "IUDMNPY"))
+add("hidden", "jp10y", "Japan 10Y JGB", ("mof", "10Y"))
+add("hidden", "hy_oas", "US high yield OAS", ("fred", "BAMLH0A0HYM2"), unit="bp", scale=100, dec=0)
+add("hidden", "ig_oas", "US investment grade OAS", ("fred", "BAMLC0A0CM"), unit="bp", scale=100, dec=0)
 add(S, "us_3m10y", "US 3m10y", ("fred", "T10Y3M"), unit="bp", scale=100, dec=0, sub="classic recession signal")
 add(S, "us_5s30s", "US 5s30s", ("derived", diff_bp("us30", "us5"), ["us30", "us5"]), unit="bp", dec=0, sub="long-end slope")
 add(S, "us_fly", "US 2s5s10s butterfly", ("derived", lambda s: (2 * s["us5"] - s["us2"] - s["us10"]) * 100, ["us5", "us2", "us10"]),
@@ -787,6 +800,8 @@ def prewarm():
                 fedpath,
                 lambda: curvepanel("US"),
                 lambda: curvepanel("CA"),
+                lambda: curvelab("US"),
+                lambda: curvelab("CA"),
             ])
         with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
             for j in jobs:
@@ -822,3 +837,235 @@ def curvepanel(curve: str):
         return {"curve": curve, "name": name, "tenors": [{"label": t, "years": TENOR_YEARS[t]} for t in df.columns],
                 "dates": [d.date().isoformat() for d in df.index], "values": rows}
     return cached(f"panel:{curve}", 900, build)
+
+
+def _interp_yield(pts: list[tuple[float, float]], target_yr: float) -> float | None:
+    if not pts:
+        return None
+    pts = sorted(pts, key=lambda x: x[0])
+    if target_yr <= pts[0][0]:
+        return pts[0][1]
+    if target_yr >= pts[-1][0]:
+        return pts[-1][1]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if x0 <= target_yr <= x1:
+            if x1 == x0:
+                return y0
+            w = (target_yr - x0) / (x1 - x0)
+            return y0 + w * (y1 - y0)
+    return None
+
+
+def _bootstrap_spot(par_grid: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Bootstrap semiannual spot (zero) rates (%) from a par yield grid [(years, pct)]."""
+    max_t = max(t for t, _ in par_grid)
+    dfs: dict[float, float] = {}
+    spots: list[tuple[float, float]] = []
+    for t, y in par_grid:
+        if t < 0.5:
+            z = y / 100.0
+            dfs[t] = 1.0 / (1.0 + z * t)
+            spots.append((t, round(y, 4)))
+    steps = [round(0.5 * k, 2) for k in range(1, int(round(max_t * 2)) + 1)]
+    for t in steps:
+        py = _interp_yield(par_grid, t)
+        if py is None:
+            continue
+        c = (py / 100.0) / 2.0
+        pv_cpns = 0.0
+        n = int(round(t * 2))
+        for k in range(1, n):
+            tk = round(0.5 * k, 2)
+            dfk = dfs.get(tk)
+            if dfk is None:
+                dfk = math.exp(-((_interp_yield(par_grid, tk) or py) / 100.0) * tk)
+            pv_cpns += c * dfk
+        df_t = max(1e-6, (1.0 - pv_cpns) / (1.0 + c))
+        dfs[t] = df_t
+        spot_rate = 2.0 * (df_t ** (-1.0 / (2.0 * t)) - 1.0) * 100.0
+        if any(abs(t - pt) < 1e-6 for pt, _ in par_grid):
+            spots.append((t, round(spot_rate, 4)))
+    return sorted(spots, key=lambda x: x[0])
+
+
+def _par_mod_dur(ytm_pct: float, years: float) -> float:
+    if years <= 0.5:
+        return years / (1.0 + (ytm_pct / 100.0) * years)
+    y = max(1e-5, ytm_pct / 100.0) / 2.0
+    n = max(1, int(round(years * 2)))
+    return (1.0 - (1.0 + y) ** (-n)) / (2.0 * y)
+
+
+def _implied_fwd(spot_pts: list[tuple[float, float]], t_start: float, t_len: float) -> float | None:
+    s1 = _interp_yield(spot_pts, t_start)
+    s2 = _interp_yield(spot_pts, t_start + t_len)
+    if s1 is None or s2 is None:
+        return None
+    r1, r2 = s1 / 100.0, s2 / 100.0
+    num_f = (1.0 + r2 / 2.0) ** (2.0 * (t_start + t_len))
+    den_f = (1.0 + r1 / 2.0) ** (2.0 * t_start)
+    if den_f <= 0 or num_f <= 0:
+        return None
+    fwd = 2.0 * ((num_f / den_f) ** (1.0 / (2.0 * t_len)) - 1.0) * 100.0
+    return round(fwd, 4)
+
+
+@router.get("/curvelab")
+def curvelab(country: str = "US"):
+    """Spot curve, implied forwards, carry & roll-down table, and curve move decomposition."""
+    country = country.upper()
+    if country not in CURVES:
+        raise HTTPException(404, "unknown curve")
+
+    def build():
+        panel = curvepanel(country)
+        dates = panel["dates"]
+        tenors = panel["tenors"]
+        vals = panel["values"]
+        if not dates:
+            raise HTTPException(503, "empty curve")
+
+        def pts_at(idx: int) -> list[tuple[float, float]]:
+            out = []
+            for j, t in enumerate(tenors):
+                v = None
+                for k in range(idx, max(-1, idx - 6), -1):
+                    if vals[k][j] is not None:
+                        v = vals[k][j]
+                        break
+                if v is not None:
+                    out.append((float(t["years"]), float(v)))
+            return sorted(out, key=lambda x: x[0])
+
+        def idx_offset(days: int) -> int:
+            target = (date.fromisoformat(dates[-1]) - timedelta(days=days)).isoformat()
+            ans = 0
+            for i, d in enumerate(dates):
+                if d <= target:
+                    ans = i
+            return ans
+
+        idx_now = len(dates) - 1
+        idx_1d = max(0, idx_now - 1)
+        idx_1w = idx_offset(7)
+        idx_1m = idx_offset(30)
+        idx_3m = idx_offset(91)
+        idx_1y = idx_offset(365)
+        ytd_target = f"{date.fromisoformat(dates[-1]).year - 1}-12-31"
+        idx_ytd = 0
+        for i, d in enumerate(dates):
+            if d <= ytd_target:
+                idx_ytd = i
+
+        par_now = pts_at(idx_now)
+        par_1m = pts_at(idx_1m)
+        par_1y = pts_at(idx_1y)
+        spot_now = _bootstrap_spot(par_now)
+        spot_1m = _bootstrap_spot(par_1m)
+        spot_1y = _bootstrap_spot(par_1y)
+
+        max_yr = par_now[-1][0] if par_now else 30.0
+        std_yrs = [y for y in (0.25, 0.5, 1, 2, 3, 5, 7, 10, 15, 20, 30) if y <= max_yr + 0.01]
+        curves_grid = []
+        for yr in std_yrs:
+            lbl = "3M" if yr == 0.25 else "6M" if yr == 0.5 else f"{int(yr)}Y"
+            curves_grid.append({
+                "label": lbl,
+                "years": yr,
+                "par": round(_interp_yield(par_now, yr), 4) if _interp_yield(par_now, yr) is not None else None,
+                "spot": round(_interp_yield(spot_now, yr), 4) if _interp_yield(spot_now, yr) is not None else None,
+                "fwd1y": _implied_fwd(spot_now, yr, 1.0) if yr + 1.0 <= max_yr else None,
+            })
+
+        fwd_specs = [("1y1y", 1, 1), ("2y1y", 2, 1), ("5y5y", 5, 5), ("10y10y", 10, 10)]
+        forwards = []
+        for lbl, t0, tl in fwd_specs:
+            if t0 + tl > max_yr + 0.01:
+                continue
+            v_now = _implied_fwd(spot_now, t0, tl)
+            v_1m = _implied_fwd(spot_1m, t0, tl)
+            v_1y = _implied_fwd(spot_1y, t0, tl)
+            forwards.append({
+                "label": lbl,
+                "rate": round(v_now, 3) if v_now is not None else None,
+                "chg1mBp": round((v_now - v_1m) * 100, 1) if v_now is not None and v_1m is not None else None,
+                "chg1yBp": round((v_now - v_1y) * 100, 1) if v_now is not None and v_1y is not None else None,
+            })
+
+        fund_map = {"US": "sofr", "CA": "corra", "EU": "estr", "UK": "sonia", "JP": "jp_call"}
+        fund_rate = None
+        try:
+            fs = series(fund_map[country])
+            if len(fs):
+                fund_rate = float(fs.iloc[-1])
+        except Exception:
+            pass
+        if fund_rate is None:
+            fund_rate = _interp_yield(par_now, 0.25) or (par_now[0][1] if par_now else 0.0)
+
+        carry_tenors = [y for y in (2, 3, 5, 7, 10, 20, 30) if y <= max_yr + 0.01]
+        carry_roll = []
+        for yr in carry_tenors:
+            y_t = _interp_yield(par_now, yr)
+            if y_t is None:
+                continue
+            row = {"tenor": f"{yr}Y", "years": yr, "yield": round(y_t, 3), "modDur": round(_par_mod_dur(y_t, yr), 2), "horizons": {}}
+            for h_lbl, h_yr in (("3M", 0.25), ("6M", 0.5), ("12M", 1.0)):
+                y_rolled = _interp_yield(par_now, max(0.25, yr - h_yr))
+                dur_after = _par_mod_dur(y_rolled or y_t, max(0.25, yr - h_yr))
+                carry_bp = (y_t - fund_rate) * h_yr * 100.0
+                roll_bp = ((y_t - y_rolled) * dur_after * 100.0) if y_rolled is not None else 0.0
+                tot_bp = carry_bp + roll_bp
+                be_bp = tot_bp / max(0.1, dur_after)
+                row["horizons"][h_lbl] = {
+                    "carryBp": round(carry_bp, 1),
+                    "rollBp": round(roll_bp, 1),
+                    "totalBp": round(tot_bp, 1),
+                    "retPct": round(tot_bp / 100.0, 2),
+                    "breakevenBp": round(be_bp, 1),
+                }
+            carry_roll.append(row)
+
+        def decomp_since(idx0: int) -> dict:
+            p0 = pts_at(idx0)
+            y2_0, y5_0, y10_0, y30_0 = (_interp_yield(p0, x) for x in (2, 5, 10, min(30, max_yr)))
+            y2_1, y5_1, y10_1, y30_1 = (_interp_yield(par_now, x) for x in (2, 5, 10, min(30, max_yr)))
+            diffs = [(y1 - y0) * 100.0 for y0, y1 in ((y2_0, y2_1), (y5_0, y5_1), (y10_0, y10_1), (y30_0, y30_1)) if y0 is not None and y1 is not None]
+            lvl = round(sum(diffs) / len(diffs), 1) if diffs else None
+            d2 = (y2_1 - y2_0) * 100.0 if y2_0 is not None and y2_1 is not None else None
+            d5 = (y5_1 - y5_0) * 100.0 if y5_0 is not None and y5_1 is not None else None
+            d10 = (y10_1 - y10_0) * 100.0 if y10_0 is not None and y10_1 is not None else None
+            d30 = (y30_1 - y30_0) * 100.0 if y30_0 is not None and y30_1 is not None else None
+            s210 = round(d10 - d2, 1) if d10 is not None and d2 is not None else None
+            s530 = round(d30 - d5, 1) if d30 is not None and d5 is not None else None
+            fly = round(2 * d5 - d2 - d10, 1) if None not in (d2, d5, d10) else None
+            reg = "Little changed"
+            if d2 is not None and d10 is not None and (abs(d2) >= 3 or abs(d10) >= 3):
+                if d2 >= 0 and d10 >= 0:
+                    reg = "Bear flattening" if d2 > d10 else "Bear steepening"
+                elif d2 <= 0 and d10 <= 0:
+                    reg = "Bull steepening" if abs(d2) > abs(d10) else "Bull flattening"
+                else:
+                    reg = "Steepening twist" if d10 > d2 else "Flattening twist"
+            return {"levelBp": lvl, "slope2s10sBp": s210, "slope5s30sBp": s530, "curvature2s5s10sBp": fly, "regime": reg}
+
+        decomposition = {
+            "1D": decomp_since(idx_1d),
+            "1W": decomp_since(idx_1w),
+            "1M": decomp_since(idx_1m),
+            "3M": decomp_since(idx_3m),
+            "YTD": decomp_since(idx_ytd),
+            "1Y": decomp_since(idx_1y),
+        }
+        return {
+            "country": country,
+            "name": panel["name"],
+            "asOf": dates[-1],
+            "fundingRate": round(fund_rate, 3),
+            "grid": curves_grid,
+            "forwards": forwards,
+            "carryRoll": carry_roll,
+            "decomposition": decomposition,
+        }
+
+    return cached(f"curvelab:{country}", 900, build)

@@ -30,6 +30,7 @@ FIELDS = {
     "price": ("Price", "price"),
     "ytm": ("Yield to maturity", "pct2"),
     "ytmChange": ("Yield change 1D", "bp"),
+    "spreadToCurve": ("Rich / cheap vs curve", "bp"),
     "coupon": ("Coupon", "pct2"),
     "currentYield": ("Current yield", "pct2"),
     "years": ("Years to maturity", "num"),
@@ -229,8 +230,46 @@ def build() -> dict:
     for r in out:
         r["fam"] = "On the run" if r["ind"] and r["ind"] != "Cash management bill" and r["_iss"] == newest.get((r["sec"], r["ind"])) else "Off the run"
         del r["_iss"]
+    fit_par_curve(out)
     return {"market": "us", "asOf": datetime.now(timezone.utc).isoformat(), "priceDate": day.isoformat(),
             "prevDate": prev_day.isoformat(), "rows": out}
+
+
+def fit_par_curve(rows: list[dict]) -> None:
+    """Compute spreadToCurve (bps) for nominal Bills/Notes/Bonds against on-the-run / bucket median curve."""
+    pts_by_bucket: dict[float, list[float]] = {}
+    for r in rows:
+        if r["sec"] not in ("Bill", "Note", "Bond"):
+            continue
+        yr, ytm = r["v"].get("years"), r["v"].get("ytm")
+        if yr is None or ytm is None:
+            continue
+        if r["fam"] == "On the run":
+            pts_by_bucket.setdefault(round(yr, 2), []).append(ytm)
+    if len(pts_by_bucket) < 3:
+        for r in rows:
+            if r["sec"] in ("Bill", "Note", "Bond") and r["v"].get("years") is not None and r["v"].get("ytm") is not None:
+                pts_by_bucket.setdefault(round(r["v"]["years"] * 2) / 2, []).append(r["v"]["ytm"])
+    curve = sorted((yr, sum(ys) / len(ys)) for yr, ys in pts_by_bucket.items())
+    if len(curve) < 2:
+        return
+    for r in rows:
+        if r["sec"] not in ("Bill", "Note", "Bond"):
+            continue
+        yr, ytm = r["v"].get("years"), r["v"].get("ytm")
+        if yr is None or ytm is None:
+            continue
+        if yr <= curve[0][0]:
+            fit = curve[0][1]
+        elif yr >= curve[-1][0]:
+            fit = curve[-1][1]
+        else:
+            fit = curve[-1][1]
+            for (x0, y0), (x1, y1) in zip(curve, curve[1:]):
+                if x0 <= yr <= x1:
+                    fit = y0 if x1 == x0 else y0 + (yr - x0) / (x1 - x0) * (y1 - y0)
+                    break
+        r["v"]["spreadToCurve"] = round((ytm - fit) * 100.0, 1)
 
 
 # ---------------------------------------------------------------- one security (the bond page)

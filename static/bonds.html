@@ -1,0 +1,73 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bond &amp; ETF Screener · GoodWill</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="bonds">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">GoodWill</a>
+  <nav class="nav"></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search CUSIPs, yields, bond ETFs, series" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero">
+    <div class="muted" id="scMeta">Loading universe…</div>
+    <h1>Bond &amp; ETF Screener</h1>
+    <p class="m-lede">Screen every outstanding marketable US Treasury security or filter global fixed-income ETFs.</p>
+    <nav class="subnav" id="bondsSubnav">
+      <a class="on" href="/bonds.html">Bond &amp; ETF Screener</a>
+      <a href="/auctions.html">Auctions &amp; Supply</a>
+      <a href="/lab.html">Bond Lab &amp; Strategies</a>
+    </nav>
+  </section>
+
+  <section class="card" style="margin-bottom:20px">
+    <div class="card-h" style="margin-bottom:12px">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <div class="seg" id="scAsset"><button class="on" data-a="ust">US Treasuries</button><button data-a="corps">Corporate &amp; Sovereign</button><button data-a="bondetfs">Bond ETFs</button></div>
+        <div class="seg" id="scMarket" hidden>
+          <button class="on" data-m="us">US</button><button data-m="ca">Canada</button><button data-m="uk">UK</button><button data-m="eu">Europe</button><button data-m="jp">Japan</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input class="search" id="scQuery" style="width:220px;height:32px;padding:0 10px" placeholder="Filter CUSIP, term, ticker…" autocomplete="off">
+        <button class="toggle" id="scCsv">Export CSV</button>
+      </div>
+    </div>
+
+    <div class="chips small" id="scQuick" style="margin-bottom:12px"></div>
+
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px;font-size:13px" id="scRangeRow">
+      <label class="muted">Years min <input type="number" id="fYrMin" step="0.5" min="0" style="width:70px;margin-left:4px"></label>
+      <label class="muted">max <input type="number" id="fYrMax" step="0.5" min="0" style="width:70px;margin-left:4px"></label>
+      <label class="muted">YTM % min <input type="number" id="fYtmMin" step="0.1" style="width:70px;margin-left:4px"></label>
+      <label class="muted">max <input type="number" id="fYtmMax" step="0.1" style="width:70px;margin-left:4px"></label>
+      <button class="linkbtn" id="scReset">Reset filters</button>
+      <span class="muted" id="scCount" style="margin-left:auto"></span>
+    </div>
+
+    <div class="f-scroll" tabindex="0" role="region" aria-label="Bond screener results" style="max-height:66vh">
+      <table class="fin bt" id="scTable">
+        <thead id="scHead"></thead>
+        <tbody id="scBody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script type="module" src="/bonds.js"></script>
+</body>
+</html>

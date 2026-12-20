@@ -1,0 +1,76 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treasury Auctions &amp; Supply · GoodWill</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="auctions">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">GoodWill</a>
+  <nav class="nav"></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search CUSIPs, yields, bond ETFs, series" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero">
+    <div class="muted" id="auMeta">Loading TreasuryDirect &amp; FiscalData…</div>
+    <h1>Treasury Auctions &amp; Supply</h1>
+    <p class="m-lede">Upcoming US Treasury supply, historical bid-to-cover &amp; investor takedown, auction grades, and the marketable maturity wall.</p>
+    <nav class="subnav" id="bondsSubnav">
+      <a href="/bonds.html">Bond &amp; ETF Screener</a>
+      <a class="on" href="/auctions.html">Auctions &amp; Supply</a>
+      <a href="/lab.html">Bond Lab &amp; Strategies</a>
+    </nav>
+  </section>
+
+  <section class="tw-kpis" id="auKpis"></section>
+
+  <div class="tw-grid2" style="margin-bottom:20px">
+    <section class="card">
+      <div class="card-h">
+        <div><h2>Auction demand history</h2><div class="muted">Bid-to-cover &amp; indirect takedown % by tenor</div></div>
+        <select id="auTermSel" class="toggle" aria-label="Auction term"></select>
+      </div>
+      <div class="chart-wrap"><svg class="chart" id="auHistSvg"></svg><div class="tip" id="auHistTip"></div></div>
+      <div class="lg"><span><i style="background:var(--accent)"></i>Bid-to-Cover (×)</span><span><i style="background:var(--up)"></i>Indirect %</span><span><i style="background:var(--text-3)"></i>Dealer %</span></div>
+    </section>
+
+    <section class="card">
+      <div class="card-h">
+        <div><h2>US Treasury maturity wall</h2><div class="muted">Outstanding marketable debt maturing by year ($ Billions)</div></div>
+      </div>
+      <div class="chart-wrap"><svg class="chart" id="auWallSvg"></svg><div class="tip" id="auWallTip"></div></div>
+      <div class="f-scroll" style="margin-top:12px"><table class="fin bt" id="auTypeTable"></table></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-bottom:20px">
+    <div class="card-h"><div><h2>Upcoming Treasury auctions</h2><div class="muted">Scheduled offerings from TreasuryDirect</div></div></div>
+    <div class="f-scroll" tabindex="0" role="region" aria-label="Upcoming Treasury auctions"><table class="fin bt" id="auUpTable"></table></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h">
+      <div><h2>Recent auction scorecard</h2><div class="muted">Graded A–F vs trailing 12 auctions of the same term (bid-to-cover, indirect %, low dealer takedown)</div></div>
+      <div class="chips small" id="auFilter" style="margin:0">
+        <button class="on" data-f="all">All</button><button data-f="Note">Notes</button><button data-f="Bond">Bonds</button><button data-f="TIPS">TIPS</button><button data-f="Bill">Bills</button>
+      </div>
+    </div>
+    <div class="f-scroll" tabindex="0" role="region" aria-label="Recent Treasury auctions" style="max-height:54vh"><table class="fin bt" id="auRecTable"></table></div>
+  </section>
+</main>
+<script type="module" src="/auctions.js"></script>
+</body>
+</html>

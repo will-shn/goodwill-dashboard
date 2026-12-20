@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Structurer &amp; Blotter · GoodWill</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="structurer">
+<header class="top"><div class="wrap">
+  <a class="brand" href="/">GoodWill</a>
+  <nav class="nav"></nav>
+  <div class="search-wrap">
+    <svg class="search-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input class="search" id="search" placeholder="Search stocks, ISINs, CUSIPs, yields, series" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="searchResults" hidden></div>
+  </div>
+  <div class="status"><span class="dot" id="mktDot"></span><span id="mktText">—</span></div>
+  <button class="icon-btn" id="privBtn" aria-label="Hide values"></button>
+  <button class="toggle" id="themeBtn">Light mode</button>
+</div></header>
+
+<main class="wrap">
+  <section class="m-hero">
+    <div class="muted" id="stMeta">Fixed income &amp; macro desk workbench</div>
+    <div class="st-hero-row">
+      <h1>Trade Structurer &amp; Blotter</h1>
+      <div class="st-hero-actions">
+        <span class="st-active-idea" id="stActiveIdea" hidden><span id="stActiveIdeaLbl"></span><button id="stActiveIdeaClear" type="button" title="Unlink idea">×</button></span>
+        <button class="btn-sm" id="stSaveIdeaBtn" type="button">Save idea</button>
+        <button class="btn-sm" id="stLogBtn" type="button">Log to blotter</button>
+        <button class="btn-sm" id="stExpXlsx" type="button">Excel</button>
+        <button class="btn-sm" id="stExpPptx" type="button">Slide</button>
+      </div>
+    </div>
+    <p class="m-lede">Structure DV01-neutral rates/FX curve trades and sovereign or corporate spread trades with live carry, roll-down, hedges, and mark-to-market blotter tracking.</p>
+    <nav class="subnav" id="fiDeskSubnav">
+      <a class="on" href="/structurer.html">Trade Structurer</a>
+      <a href="/bonds.html">Bonds &amp; ETFs</a>
+      <a href="/lab.html">Bond Lab</a>
+      <a href="/curves.html">Curve &amp; Carry</a>
+      <a href="/sovereigns.html">Sovereigns &amp; EM</a>
+      <a href="/credit.html">Credit</a>
+      <a href="/auctions.html">Auctions</a>
+    </nav>
+  </section>
+
+  <div class="error card" id="stError" hidden></div>
+
+  <div class="seg" id="stTabs" role="tablist" style="margin-bottom:18px">
+    <button class="on" data-tab="rates" role="tab">Rates &amp; FX Structurer</button>
+    <button data-tab="bond" role="tab">Bond &amp; Sovereign Spread</button>
+    <button data-tab="ideas" role="tab">Saved Ideas <span class="st-tab-cnt" id="stIdeasCnt">0</span></button>
+    <button data-tab="blotter" role="tab">Paper Blotter</button>
+  </div>
+
+  <!-- Tab 1: Rates & FX Structurer -->
+  <div id="pane-rates">
+    <section class="card st-controls">
+      <div class="st-preset-row">
+        <span class="ctl-l">Presets</span>
+        <div class="chips small" id="stPresets"></div>
+      </div>
+      <div class="st-form-row" style="margin-top:12px">
+        <label>Structure
+          <select id="rType" class="gl-select">
+            <option value="box">Box (4 legs)</option>
+            <option value="spread">Spread (2 legs)</option>
+            <option value="butterfly">Butterfly (3 legs)</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        <label>Target DV01 ($/bp)
+          <input id="rDv01" type="number" step="500" min="100" value="10000" class="st-input">
+        </label>
+        <label>Horizon
+          <select id="rHorizon" class="gl-select">
+            <option value="3">3M</option>
+            <option value="6" selected>6M</option>
+            <option value="12">12M</option>
+          </select>
+        </label>
+        <label class="st-check">
+          <input id="rFxHedge" type="checkbox"> Include USD/CAD FX carry overlay
+        </label>
+        <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+          <button class="btn-sm" id="rAddLeg" type="button">+ Add leg</button>
+          <button class="btn" id="rPriceBtn" type="button">Price trade</button>
+        </div>
+      </div>
+      <div id="rLegsList" class="st-legs-wrap"></div>
+    </section>
+
+    <div class="tw-kpis" id="rKpis">
+      <div class="tw-kpi"><div class="k">Current Spread</div><div class="v" id="rkLevel">—</div><div class="d muted" id="rkLevelSub">—</div></div>
+      <div class="tw-kpi"><div class="k">2Y Z-Score / %ile</div><div class="v" id="rkZ">—</div><div class="d muted" id="rkZSub">—</div></div>
+      <div class="tw-kpi"><div class="k" id="rkCarryLbl">6M Carry + Roll</div><div class="v" id="rkCarry">—</div><div class="d muted" id="rkCarrySub">—</div></div>
+      <div class="tw-kpi"><div class="k">Breakeven Move</div><div class="v" id="rkBe">—</div><div class="d muted" id="rkBeSub">—</div></div>
+    </div>
+
+    <div class="tw-grid3">
+      <section class="card">
+        <div class="card-h"><div><h2>Leg sizing, carry &amp; roll-down</h2><div class="muted">DV01-neutral weights &amp; notional breakdown</div></div></div>
+        <div class="f-scroll"><table class="fin bt" id="rLegsTbl"></table></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><div><h2>Historical spread (bps)</h2><div class="muted" id="rHistMeta">2Y window with mean &amp; ±1σ band</div></div></div>
+        <div class="chart-wrap"><svg class="chart" id="rHistSvg"></svg><div class="tip" id="rHistTip"></div></div>
+      </section>
+    </div>
+
+    <div class="tw-grid2" style="margin-top:20px">
+      <section class="card">
+        <div class="card-h"><div><h2>Macro event-risk &amp; surprise sensitivity</h2><div class="muted">Estimated spread &amp; P&amp;L impact from realized volatility</div></div></div>
+        <div class="f-scroll"><table class="fin bt" id="rMacroTbl"></table></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><div><h2>2D shock matrix</h2><div class="muted">Parallel curve shift × spread move P&amp;L ($)</div></div></div>
+        <div class="f-scroll"><table class="fin bt" id="rShockTbl"></table></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Tab 2: Bond & Sovereign Spread -->
+  <div id="pane-bond" hidden>
+    <section class="card st-controls">
+      <div class="st-form-row" style="margin-bottom:10px">
+        <label style="flex:1;min-width:220px">Load live bond (ISIN or US Treasury CUSIP)
+          <div style="display:flex;gap:6px;margin-top:2px">
+            <input id="bLookup" placeholder="e.g. US594918BY93 or 91282C..." class="st-input" style="flex:1">
+            <button class="btn-sm" id="bLoadBtn" type="button">Load live</button>
+          </div>
+        </label>
+        <label style="min-width:220px">Live US Treasuries (verified)
+          <select id="bUstPick" class="gl-select" style="width:100%;margin-top:2px">
+            <option value="">Select a live Treasury…</option>
+          </select>
+        </label>
+        <label class="st-check" style="padding-bottom:6px">
+          <input id="bManualToggle" type="checkbox"> Manual term sheet
+        </label>
+        <span class="st-badge" id="bSourceBadge">Manual Input</span>
+      </div>
+      <div id="bLookupMsg" class="muted" style="font-size:12px;margin-bottom:10px"></div>
+
+      <div class="st-grid-form">
+        <label>Bond name <input id="bName" class="st-input" value="Custom Amortizing Bond"></label>
+        <label>Orig. notional ($) <input id="bNotional" type="number" step="50000" value="1000000" class="st-input"></label>
+        <label>Active factor (0–1) <input id="bFactor" type="number" step="0.01" min="0.01" max="1" value="1.0" class="st-input"></label>
+        <label>Clean price (%) <input id="bPrice" type="number" step="0.25" value="100.0" class="st-input"></label>
+        <label>Coupon (% ann.) <input id="bCoupon" type="number" step="0.125" value="4.5" class="st-input"></label>
+        <label>Annual amort. (%) <input id="bAmort" type="number" step="0.25" value="0.0" class="st-input"></label>
+        <label>YTM (%) <input id="bYtm" type="number" step="0.05" value="5.0" class="st-input"></label>
+        <label>Mod. duration <input id="bDur" type="number" step="0.1" value="6.25" class="st-input"></label>
+        <label>Horizon
+          <select id="bHorizon" class="gl-select">
+            <option value="6">6M</option>
+            <option value="12" selected>12M</option>
+            <option value="24">24M</option>
+          </select>
+        </label>
+        <label>UST futures hedge
+          <select id="bFuture" class="gl-select">
+            <option value="ZN=F" selected>ZN=F (10Y Note)</option>
+            <option value="ZF=F">ZF=F (5Y Note)</option>
+            <option value="ZT=F">ZT=F (2Y Note)</option>
+            <option value="ZB=F">ZB=F (30Y Bond)</option>
+            <option value="none">None (Unhedged)</option>
+          </select>
+        </label>
+        <label class="st-check" style="align-self:end;padding-bottom:6px">
+          <input id="bFxOn" type="checkbox" checked> Rolling USD/CAD FX forward
+        </label>
+        <label>Polymarket slug (opt.) <input id="bPolySlug" class="st-input" placeholder="event-slug"></label>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:14px">
+        <button class="btn" id="bPriceBtn" type="button">Price bond trade</button>
+      </div>
+    </section>
+
+    <div class="tw-kpis" id="bKpis">
+      <div class="tw-kpi"><div class="k">Capital Outlay</div><div class="v" id="bkOutlay">—</div><div class="d muted" id="bkOutlaySub">—</div></div>
+      <div class="tw-kpi"><div class="k">Bond DV01 / Spread</div><div class="v" id="bkDv01">—</div><div class="d muted" id="bkDv01Sub">—</div></div>
+      <div class="tw-kpi"><div class="k" id="bkCarryLbl">12M Carry + Pull-to-Par</div><div class="v" id="bkCarry">—</div><div class="d muted" id="bkCarrySub">—</div></div>
+      <div class="tw-kpi"><div class="k">Breakeven Widening</div><div class="v" id="bkBe">—</div><div class="d muted" id="bkBeSub">—</div></div>
+    </div>
+
+    <div class="tw-grid3">
+      <section class="card">
+        <div class="card-h"><div><h2>Trade structure &amp; hedges</h2><div class="muted">Bond leg, duration hedge &amp; FX overlay</div></div></div>
+        <div id="bStructCards" class="st-struct-cards"></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><div><h2>Spread scenario returns</h2><div class="muted">Duration + convexity repricing plus horizon carry</div></div></div>
+        <div class="f-scroll"><table class="fin bt" id="bScenTbl"></table></div>
+      </section>
+    </div>
+
+    <div class="tw-grid2" style="margin-top:20px">
+      <section class="card">
+        <div class="card-h"><div><h2>Carry &amp; pull-to-par profile</h2><div class="muted">Semi-annual coupon &amp; principal amortization profit</div></div></div>
+        <div class="chart-wrap"><svg class="chart" id="bCashSvg"></svg><div class="tip" id="bCashTip"></div></div>
+        <div class="lg"><span><i style="background:var(--accent)"></i>Coupon payout</span><span><i style="background:var(--up)"></i>Pull-to-par profit</span></div>
+      </section>
+      <section class="card">
+        <div class="card-h"><div><h2>Semi-annual cash flow schedule</h2><div class="muted">Projected notional step-down &amp; carry</div></div></div>
+        <div class="f-scroll"><table class="fin bt" id="bSchedTbl"></table></div>
+      </section>
+    </div>
+    <section id="bCatalystCard" class="card" style="margin-top:20px" hidden></section>
+  </div>
+
+  <!-- Tab 3: Saved Trade Ideas -->
+  <div id="pane-ideas" hidden>
+    <section class="card st-controls">
+      <div class="st-ideas-bar" style="margin-bottom:0">
+        <div class="chips small" id="ideasFilters">
+          <button class="on" type="button" data-f="all">All</button>
+          <button type="button" data-f="rates">Rates &amp; FX</button>
+          <button type="button" data-f="bond">Bond / Sovereign</button>
+          <button type="button" data-f="Pitch Ready">Pitch Ready</button>
+          <button type="button" data-f="Watching">Watching</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input id="ideasSearch" class="st-input" placeholder="Filter saved ideas…" style="width:200px">
+          <button class="btn" id="ideasNewBtn" type="button">+ Save current trade</button>
+        </div>
+      </div>
+    </section>
+    <div id="ideasGrid" class="st-ideas-grid" style="margin-top:16px"></div>
+  </div>
+
+  <!-- Tab 4: Paper Blotter -->
+  <div id="pane-blotter" hidden>
+    <div class="tw-kpis" id="blKpis">
+      <div class="tw-kpi"><div class="k">Open Trades</div><div class="v" id="blkOpen">—</div><div class="d muted" id="blkOpenSub">—</div></div>
+      <div class="tw-kpi"><div class="k">Net Book DV01</div><div class="v" id="blkDv01">—</div><div class="d muted">Aggregate curve exposure</div></div>
+      <div class="tw-kpi"><div class="k">Unrealized MTM P&amp;L</div><div class="v" id="blkUnrl">—</div><div class="d muted" id="blkCarry">—</div></div>
+      <div class="tw-kpi"><div class="k">Realized P&amp;L</div><div class="v" id="blkReal">—</div><div class="d muted">Closed paper trades</div></div>
+    </div>
+    <section class="card">
+      <div class="card-h">
+        <div><h2>Paper blotter — live mark-to-market</h2><div class="muted">Seeded with live curve trades; localhost-only edits</div></div>
+        <button class="btn-sm" id="blRefreshBtn" type="button">Refresh MTM</button>
+      </div>
+      <div class="f-scroll"><table class="fin bt" id="blTbl"></table></div>
+    </section>
+  </div>
+</main>
+
+<!-- Save Trade Idea Modal -->
+<div class="modal" id="stIdeaModal" hidden>
+  <div class="card modal-card st-modal-card" style="max-width:500px">
+    <div class="card-h"><h2 id="iModalTitle">Save trade idea</h2><button class="icon-btn" id="stIdeaClose" type="button" aria-label="Close">×</button></div>
+    <div class="st-grid-form" style="grid-template-columns:1fr">
+      <label>Idea title <input id="iTitle" class="st-input" placeholder="e.g. US–CA 2s10s Box — BoC Divergence"></label>
+      <label>Status
+        <select id="iStatus" class="gl-select">
+          <option value="Pitch Ready">Pitch Ready</option>
+          <option value="Watching" selected>Watching</option>
+          <option value="Draft">Draft</option>
+          <option value="Archived">Archived</option>
+        </select>
+      </label>
+      <label>Thesis <textarea id="iThesis" class="st-input" rows="3" placeholder="Why is this mispriced and what closes the gap?"></textarea></label>
+      <label>Key catalyst <input id="iCatalyst" class="st-input" placeholder="e.g. Next BoC decision, US CPI, election"></label>
+      <label>Tags (comma-separated) <input id="iTags" class="st-input" placeholder="Rates, US–CA, Interview"></label>
+      <div class="chips small" id="iQuickTags">
+        <button type="button" data-tag="Rates">Rates</button>
+        <button type="button" data-tag="FX">FX</button>
+        <button type="button" data-tag="US–CA">US–CA</button>
+        <button type="button" data-tag="Sovereign">Sovereign</button>
+        <button type="button" data-tag="Credit">Credit</button>
+        <button type="button" data-tag="Interview">Interview</button>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+      <button class="btn-sm" id="stIdeaCancel" type="button">Cancel</button>
+      <button class="btn-sm" id="stIdeaSaveNew" type="button" hidden>Save as new</button>
+      <button class="btn" id="stIdeaSave" type="button">Save idea</button>
+    </div>
+  </div>
+</div>
+
+<!-- Log to Blotter Modal -->
+<div class="modal" id="stLogModal" hidden>
+  <div class="card modal-card st-modal-card" style="max-width:480px">
+    <div class="card-h"><h2>Log trade to paper blotter</h2><button class="icon-btn" id="stLogClose" type="button" aria-label="Close">×</button></div>
+    <div class="st-grid-form" style="grid-template-columns:1fr">
+      <label>Trade title <input id="mTitle" class="st-input" placeholder="e.g. US–CA 2s10s Box"></label>
+      <label>Thesis <textarea id="mThesis" class="st-input" rows="3" placeholder="Why is this mispriced?"></textarea></label>
+      <label>Key catalyst <input id="mCatalyst" class="st-input" placeholder="e.g. Next BoC / CPI print"></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <label>Target (bp) <input id="mTarget" type="number" value="15" class="st-input"></label>
+        <label>Stop (bp) <input id="mStop" type="number" value="-10" class="st-input"></label>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+      <button class="btn-sm" id="stLogCancel" type="button">Cancel</button>
+      <button class="btn" id="stLogSave" type="button">Save trade</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="/structurer.js"></script>
+</body>
+</html>
